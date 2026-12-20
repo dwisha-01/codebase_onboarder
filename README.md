@@ -5,7 +5,8 @@ saves the results, deletes the clone, and shows an interactive dashboard plus an
 that runs on local models. The analyzed repository's code is **never executed**. Graph and impact results
 are _detected static relationships_, not proven runtime behavior.
 
-> **Status:** Phase 1 of 9 (foundation). The analysis pipeline, dashboard and Ask arrive in later phases.
+> **Status:** Phase 2 of 9 (ingestion). Repositories can be submitted, cloned, scanned and stored; code analysis,
+> the dashboard and Ask arrive in later phases.
 
 ## Requirements
 
@@ -48,6 +49,20 @@ Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an 
 | `pnpm test`             | Vitest in every package (fake model providers, no downloads)         |
 | `pnpm check`            | typecheck + lint + format check + tests                              |
 | `pnpm spike:embeddings` | Downloads the embedding model and checks it loads and gives 768 dims |
+
+## API (so far)
+
+| Method | Path                           | Purpose                                                                                 |
+| ------ | ------------------------------ | --------------------------------------------------------------------------------------- |
+| GET    | `/healthz`                     | Storage, git and model status                                                           |
+| POST   | `/api/repositories/analyze`    | Body `{ "url": "https://github.com/owner/name", "ref"?: "v1" }` -> `202 { analysisId }` |
+| GET    | `/api/repositories/:id/status` | `{ stage, progress, error, attempts, canRetry, updatedAt }`                             |
+| POST   | `/api/repositories/:id/retry`  | Re-runs a failed analysis -> `202`                                                      |
+
+Stages: `queued -> cloning -> scanning -> ready | failed` today; `analyzing`, `graphing`, `chunking` and
+`embedding` are added in later phases. Each job shallow-clones into `DATA_DIR/tmp` (deleted when the job ends,
+whatever the outcome), scans with the limits from `.env`, keeps full text of source/doc/config files under
+`DATA_DIR/repos/<analysisId>/files`, and records why every other file was omitted.
 
 ## Layout
 
