@@ -1,0 +1,85 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export type FixtureFiles = Record<string, string | Buffer>;
+
+const tracked: string[] = [];
+
+/** Creates a temp directory that `cleanupFixtures()` removes. */
+export function makeTempDir(prefix = 'onboarder-test-'): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tracked.push(dir);
+  return dir;
+}
+
+/** Writes files (forward-slash keys) under a directory. */
+export function writeFiles(root: string, files: FixtureFiles): void {
+  for (const [relative, content] of Object.entries(files)) {
+    const full = path.join(root, ...relative.split('/'));
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  }
+}
+
+export function git(cwd: string, args: string[]): string {
+  return execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.com',
+      '-c',
+      'core.autocrlf=false',
+      ...args,
+    ],
+    {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    },
+  ).trim();
+}
+
+export interface FixtureRepo {
+  dir: string;
+  /** file:// URL git can clone from (works on Windows and POSIX). */
+  url: string;
+}
+
+/** A small git repository on disk with one commit on `main` containing `files`. */
+export function createFixtureRepo(files: FixtureFiles): FixtureRepo {
+  const dir = makeTempDir('onboarder-fixture-');
+  git(dir, ['init', '-q', '-b', 'main']);
+  writeFiles(dir, files);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'fixture']);
+  return { dir, url: pathToFileURL(dir).href };
+}
+
+export function cleanupFixtures(): void {
+  for (const dir of tracked.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+
+/** Deterministic pseudo-random bytes (incompressible, so git cannot shrink them). */
+export function noise(bytes: number, seed = 1): Buffer {
+  const buffer = Buffer.alloc(bytes);
+  let state = seed;
+  for (let i = 0; i < bytes; i++) {
+    state = (state * 1103515245 + 12345) & 0x7fffffff;
+    buffer[i] = state >> 16;
+  }
+  return buffer;
+}
+
+/** The 8-byte PNG signature plus some bytes: a binary file. */
+export const PNG_BYTES = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]),
+  noise(200),
+]);
