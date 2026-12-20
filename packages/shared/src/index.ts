@@ -1,4 +1,5 @@
 export * from './schemas/common.js';
 export * from './schemas/health.js';
+export * from './repository.js';
 export * from './contract.js';
 export * from './client.js';

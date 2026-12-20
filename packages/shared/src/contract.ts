@@ -1,5 +1,11 @@
 import type { z } from 'zod';
 import { HealthResponseSchema } from './schemas/health.js';
+import {
+  AnalysisIdParamsSchema,
+  AnalysisStatusSchema,
+  AnalyzeRequestSchema,
+  AnalyzeResponseSchema,
+} from './repository.js';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
@@ -26,6 +32,26 @@ export const apiContract = {
     method: 'GET',
     path: '/healthz',
     response: HealthResponseSchema,
+  }),
+  analyzeRepository: defineEndpoint({
+    method: 'POST',
+    path: '/api/repositories/analyze',
+    body: AnalyzeRequestSchema,
+    response: AnalyzeResponseSchema,
+    successStatus: 202,
+  }),
+  analysisStatus: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/status',
+    params: AnalysisIdParamsSchema,
+    response: AnalysisStatusSchema,
+  }),
+  retryAnalysis: defineEndpoint({
+    method: 'POST',
+    path: '/api/repositories/:id/retry',
+    params: AnalysisIdParamsSchema,
+    response: AnalyzeResponseSchema,
+    successStatus: 202,
   }),
 } as const satisfies Record<string, EndpointDefinition>;
 
