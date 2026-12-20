@@ -1,0 +1,7 @@
+# Keep LF in the repository and working tree on every OS so lint/format results match across Windows, macOS and Linux.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.onnx binary
+*.wasm binary
