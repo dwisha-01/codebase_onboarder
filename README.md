@@ -24,6 +24,17 @@ pnpm dev
 Open http://localhost:5173. The API listens on http://127.0.0.1:3001 and Vite proxies `/api` and `/healthz` to it.
 macOS and Linux use the same commands.
 
+**Model download behind HTTPS inspection.** If downloading models fails with
+`SELF_SIGNED_CERT_IN_CHAIN` (antivirus web protection or a school/office proxy re-signs HTTPS),
+let Node trust the Windows certificate store for that terminal session:
+
+```powershell
+$env:NODE_OPTIONS="--use-system-ca"
+pnpm spike:embeddings
+```
+
+Do not set `NODE_TLS_REJECT_UNAUTHORIZED=0`; it disables certificate checks entirely.
+
 Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an absolute path
 (default: `<repo>/data`).
 
