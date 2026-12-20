@@ -1,0 +1,170 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { AnalysisError, AnalysisStage } from '@onboarder/shared';
+import type { Config } from '../config.js';
+import type { Logger } from '../logger.js';
+import { detectConfigFiles } from '../ingestion/config-detect.js';
+import { removeDirectory, safeJoin } from '../ingestion/fs-utils.js';
+import { CloneError, cloneRepository } from '../ingestion/git-clone.js';
+import { parseManifest, type ParsedManifest } from '../ingestion/manifests.js';
+import { scanRepository, type ScanResult } from '../ingestion/scanner.js';
+import type { AnalysisStore, JobRow } from './store.js';
+
+/** Where each stage starts on the overall 0..1 progress bar. */
+export const STAGE_PROGRESS: Record<AnalysisStage, number> = {
+  queued: 0,
+  cloning: 0.02,
+  scanning: 0.15,
+  analyzing: 0.35,
+  graphing: 0.55,
+  chunking: 0.6,
+  embedding: 0.7,
+  ready: 1,
+  failed: 0,
+};
+
+export interface PipelineDeps {
+  config: Config;
+  store: AnalysisStore;
+  logger: Logger;
+  clone?: typeof cloneRepository;
+  scan?: typeof scanRepository;
+  /** Maps a validated repository to the URL git clones. Tests point this at local fixtures. */
+  cloneUrlFor?: (job: JobRow) => string;
+  allowedProtocols?: string[];
+}
+
+export class PipelineError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'PipelineError';
+  }
+}
+
+/** Folder holding everything kept for one analysis (retained text etc.). */
+export function analysisDataDir(config: Config, id: string): string {
+  return safeJoin(config.paths.reposDir, id);
+}
+
+/**
+ * Runs one analysis job end to end. The temporary clone lives only inside the `try` below and is
+ * deleted in `finally`, whatever happens: success, a scan error, a timeout or cancellation.
+ * The analyzed repository's code is only ever read, never executed.
+ */
+export async function runAnalysis(
+  id: string,
+  signal: AbortSignal,
+  deps: PipelineDeps,
+): Promise<void> {
+  const { config, store, logger } = deps;
+  const job = store.get(id);
+  if (!job) throw new Error(`Unknown analysis ${id}`);
+  const log = logger.child({ analysisId: id, repo: job.repoUrl });
+
+  store.markStarted(id);
+  let stage: AnalysisStage = 'cloning';
+  const dataDir = analysisDataDir(config, id);
+  const filesDir = path.join(dataDir, 'files');
+
+  try {
+    await removeDirectory(dataDir);
+    await fs.mkdir(config.paths.tempDir, { recursive: true });
+    const tempDir = await fs.mkdtemp(path.join(config.paths.tempDir, `clone-${id.slice(0, 8)}-`));
+    const cloneDir = path.join(tempDir, 'repo');
+
+    let scan: ScanResult;
+    let manifests: ParsedManifest[];
+    let commit: { resolvedRef: string | null; commitSha: string };
+    try {
+      store.setStage(id, 'cloning', STAGE_PROGRESS.cloning);
+      log.info('cloning');
+      const cloned = await (deps.clone ?? cloneRepository)({
+        gitBinary: config.gitBinary,
+        url: deps.cloneUrlFor?.(job) ?? `${job.repoUrl}.git`,
+        ref: job.requestedRef,
+        destination: cloneDir,
+        timeoutMs: config.limits.cloneTimeoutMs,
+        maxBytes: config.limits.maxCloneBytes,
+        allowedProtocols: deps.allowedProtocols ?? ['https'],
+        signal,
+      });
+      commit = { resolvedRef: cloned.resolvedRef, commitSha: cloned.commitSha };
+
+      stage = 'scanning';
+      store.setStage(id, 'scanning', STAGE_PROGRESS.scanning);
+      log.info({ commit: cloned.commitSha, sizeBytes: cloned.sizeBytes }, 'scanning');
+      const span = STAGE_PROGRESS.analyzing - STAGE_PROGRESS.scanning;
+      scan = await (deps.scan ?? scanRepository)({
+        root: cloneDir,
+        retainDir: filesDir,
+        signal,
+        limits: {
+          maxFiles: config.limits.maxFiles,
+          maxFileBytes: config.limits.maxFileBytes,
+          maxTotalScanBytes: config.limits.maxTotalScanBytes,
+          maxRetainedTextBytes: config.limits.maxRetainedTextBytes,
+          previewBytes: config.limits.previewBytes,
+        },
+        // File count is unknown up front, so approach the end of the stage asymptotically.
+        onProgress: (seen) =>
+          store.setProgress(id, STAGE_PROGRESS.scanning + span * (1 - 1 / (1 + seen / 500))),
+      });
+      manifests = await readManifests(scan, filesDir);
+    } finally {
+      await removeDirectory(tempDir);
+    }
+
+    const configs = detectConfigFiles(scan.files.map((file) => file.path));
+    store.saveScan(id, commit, scan, manifests, configs);
+    // Code analysis, graphing, chunking and embedding stages are added in later phases.
+    store.markReady(id);
+    log.info(
+      { files: scan.stats.filesAnalyzed, omitted: scan.stats.filesOmitted },
+      'analysis ready',
+    );
+  } catch (error) {
+    const failure = toAnalysisError(error, stage, signal);
+    log.warn({ code: failure.code, err: error }, `analysis failed: ${failure.message}`);
+    store.markFailed(id, failure);
+    await removeDirectory(dataDir).catch(() => {});
+  }
+}
+
+/** Parses manifests from retained text, or from the preview when the whole file fits in it. */
+async function readManifests(scan: ScanResult, filesDir: string): Promise<ParsedManifest[]> {
+  const results: ParsedManifest[] = [];
+  for (const file of scan.files) {
+    if (file.kind !== 'manifest') continue;
+    let text: string | null = null;
+    if (file.textRetained) text = await fs.readFile(safeJoin(filesDir, file.path), 'utf8');
+    else if (!file.previewTruncated) text = file.preview;
+    const parsed = text === null ? null : parseManifest(file.path, text);
+    if (parsed) results.push(parsed);
+    else if (text === null) {
+      const placeholder = parseManifest(file.path, '');
+      if (placeholder)
+        results.push({
+          ...placeholder,
+          error: 'Manifest text was not retained (size limit), so it was not parsed.',
+        });
+    }
+  }
+  return results;
+}
+
+export function toAnalysisError(
+  error: unknown,
+  stage: AnalysisStage,
+  signal?: AbortSignal,
+): AnalysisError {
+  if (error instanceof CloneError || error instanceof PipelineError)
+    return { code: error.code, message: error.message };
+  if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+    return { code: 'cancelled', message: 'The analysis was stopped before it finished.' };
+  }
+  const detail = error instanceof Error ? error.message : String(error);
+  return { code: `${stage}_failed`, message: `Unexpected error while ${stage}: ${detail}` };
+}

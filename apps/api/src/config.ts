@@ -72,6 +72,8 @@ export interface Config {
     dataDir: string;
     databaseFile: string;
     reposDir: string;
+    /** Short-lived clones; swept on startup. */
+    tempDir: string;
     modelCacheDir: string;
   };
   models: {
@@ -169,6 +171,7 @@ export function loadConfig(
       dataDir,
       databaseFile: p.join(dataDir, 'onboarder.sqlite'),
       reposDir: p.join(dataDir, 'repos'),
+      tempDir: p.join(dataDir, 'tmp'),
       modelCacheDir,
     },
     models: {

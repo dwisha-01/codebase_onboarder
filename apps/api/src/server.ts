@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { AnalysisService } from './analyses/service.js';
+import { AnalysisStore } from './analyses/store.js';
 import { createApp } from './app.js';
 import { ConfigError, loadConfig, loadDotEnvFile } from './config.js';
 import { hasFts5, openDatabase } from './db/database.js';
@@ -63,12 +65,24 @@ async function main(): Promise<void> {
     }
   }
 
+  const analyses = new AnalysisService({
+    config,
+    logger,
+    store: new AnalysisStore(db),
+    gitAvailable: git.ok,
+  });
+  const recovered = await analyses.recover();
+  if (recovered.requeued || recovered.interrupted) {
+    logger.info(recovered, 'recovered unfinished analyses');
+  }
+
   const app = createApp({
     config,
     db,
     fts5,
     git,
     logger,
+    analyses,
     version: packageJson.version,
     startedAt: Date.now(),
   });
@@ -79,8 +93,10 @@ async function main(): Promise<void> {
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
     server.close(() => {
-      db.close();
-      process.exit(0);
+      void analyses.shutdown().finally(() => {
+        db.close();
+        process.exit(0);
+      });
     });
     setTimeout(() => process.exit(1), 10_000).unref();
   };

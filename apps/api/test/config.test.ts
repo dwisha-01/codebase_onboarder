@@ -27,6 +27,8 @@ describe('loadConfig', () => {
     expect(config.paths.dataDir).toBe(`${winRoot}\\data`);
     expect(config.paths.databaseFile).toBe(`${winRoot}\\data\\onboarder.sqlite`);
     expect(config.paths.modelCacheDir).toBe(`${winRoot}\\data\\models`);
+    expect(config.paths.tempDir).toBe(`${winRoot}\\data\\tmp`);
+    expect(config.paths.reposDir).toBe(`${winRoot}\\data\\repos`);
   });
 
   it('accepts and normalizes Windows drive and UNC paths', () => {
