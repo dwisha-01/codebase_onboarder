@@ -7,6 +7,7 @@
  */
 import os from 'node:os';
 import { ConfigError, loadConfig, loadDotEnvFile } from '../src/config.js';
+import { describeErrorChain, networkHint } from '../src/lib/error-chain.js';
 import { cosineSimilarity } from '../src/providers/embedding.js';
 import { TransformersEmbeddingProvider } from '../src/providers/transformers-embedding.js';
 
@@ -85,12 +86,15 @@ main().then(
     if (error instanceof ConfigError) {
       console.error(error.message);
     } else {
+      const chain = describeErrorChain(error);
       console.error('RESULT: FAIL');
-      console.error(error instanceof Error ? (error.stack ?? error.message) : error);
-      console.error(
-        '\nIf this is a network error: the first run downloads the model from huggingface.co. ' +
-          'Check your internet connection or proxy and try again.',
+      console.error('Error (with causes):');
+      chain.forEach((line, i) =>
+        console.error(`  ${'  '.repeat(i)}${i ? 'caused by ' : ''}${line}`),
       );
+      const hint = networkHint(chain);
+      if (hint) console.error(`\nNetwork problem while downloading from huggingface.co: ${hint}`);
+      if (process.env.DEBUG_SPIKE) console.error(error instanceof Error ? error.stack : error);
     }
     process.exit(1);
   },
