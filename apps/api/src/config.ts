@@ -1,0 +1,213 @@
+import { z } from 'zod';
+import {
+  isFullyQualified,
+  pathFor,
+  platformOf,
+  repoRootFromModule,
+  type PathPlatform,
+} from './lib/paths.js';
+
+const MB = 1024 * 1024;
+
+const booleanString = z
+  .enum(['true', 'false', '1', '0', 'yes', 'no'])
+  .transform((value) => value === 'true' || value === '1' || value === 'yes');
+
+const positiveInt = (fallback: number) => z.coerce.number().int().positive().default(fallback);
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  HOST: z.string().min(1).default('127.0.0.1'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+
+  DATA_DIR: z.string().optional(),
+  MODEL_CACHE_DIR: z.string().optional(),
+
+  DEMO_MODE: booleanString.default(false),
+  GIT_BINARY: z.string().min(1).default('git'),
+  CORS_ORIGINS: z.string().default('http://localhost:5173'),
+
+  EMBEDDING_PROVIDER: z.enum(['transformers', 'fake']).default('transformers'),
+  EMBEDDING_MODEL_ID: z.string().min(1).default('jinaai/jina-embeddings-v2-base-code'),
+  EMBEDDING_DTYPE: z.string().min(1).default('q8'),
+  EMBEDDING_DIMENSIONS: positiveInt(768),
+
+  GENERATION_PROVIDER: z.enum(['transformers', 'fake']).default('transformers'),
+  GENERATION_MODEL_ID: z.string().min(1).default('onnx-community/Qwen2.5-Coder-0.5B-Instruct'),
+  GENERATION_DTYPE: z.string().min(1).default('q4'),
+
+  MAX_CONCURRENT_JOBS: positiveInt(2),
+  CLONE_TIMEOUT_MS: positiveInt(180_000),
+  MAX_CLONE_BYTES: positiveInt(500 * MB),
+  MAX_FILES: positiveInt(20_000),
+  MAX_FILE_BYTES: positiveInt(2 * MB),
+  MAX_TOTAL_SCAN_BYTES: positiveInt(300 * MB),
+  MAX_RETAINED_TEXT_BYTES: positiveInt(100 * MB),
+  PREVIEW_BYTES: positiveInt(16 * 1024),
+  RETENTION_DAYS: positiveInt(14),
+  CONVERSATION_TTL_HOURS: positiveInt(72),
+  GENERATION_TIMEOUT_MS: positiveInt(60_000),
+  BODY_LIMIT_BYTES: positiveInt(64 * 1024),
+  RATE_LIMIT_ANALYZE_PER_HOUR: positiveInt(20),
+  RATE_LIMIT_ASK_PER_MINUTE: positiveInt(20),
+});
+
+export type ModelProviderName = 'transformers' | 'fake';
+
+export interface ModelConfig {
+  provider: ModelProviderName;
+  modelId: string;
+  dtype: string;
+}
+
+export interface Config {
+  env: 'development' | 'test' | 'production';
+  platform: PathPlatform;
+  server: { host: string; port: number; corsOrigins: string[]; bodyLimitBytes: number };
+  logLevel: z.infer<typeof EnvSchema>['LOG_LEVEL'];
+  demoMode: boolean;
+  gitBinary: string;
+  paths: {
+    dataDir: string;
+    databaseFile: string;
+    reposDir: string;
+    modelCacheDir: string;
+  };
+  models: {
+    embedding: ModelConfig & { dimensions: number };
+    generation: ModelConfig;
+  };
+  limits: {
+    maxConcurrentJobs: number;
+    cloneTimeoutMs: number;
+    maxCloneBytes: number;
+    maxFiles: number;
+    maxFileBytes: number;
+    maxTotalScanBytes: number;
+    maxRetainedTextBytes: number;
+    previewBytes: number;
+    retentionDays: number;
+    conversationTtlHours: number;
+    generationTimeoutMs: number;
+    rateLimitAnalyzePerHour: number;
+    rateLimitAskPerMinute: number;
+  };
+}
+
+export class ConfigError extends Error {
+  constructor(readonly issues: string[]) {
+    super(`Invalid configuration:\n${issues.map((issue) => `  - ${issue}`).join('\n')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+export interface LoadConfigOptions {
+  platform?: PathPlatform;
+  /** Absolute repository root used for the default DATA_DIR. */
+  repoRoot?: string;
+}
+
+/**
+ * Parses and validates the environment. Pure: takes the env object explicitly so it can be tested.
+ * Empty strings are treated as "not set" so `.env` files can leave values blank.
+ */
+export function loadConfig(
+  rawEnv: Record<string, string | undefined>,
+  options: LoadConfigOptions = {},
+): Config {
+  const platform = options.platform ?? platformOf();
+  const p = pathFor(platform);
+  const env = Object.fromEntries(
+    Object.entries(rawEnv).filter(([, value]) => value !== undefined && value.trim() !== ''),
+  );
+
+  const parsed = EnvSchema.safeParse(env);
+  if (!parsed.success) {
+    throw new ConfigError(
+      parsed.error.issues.map((issue) => `${issue.path.join('.') || '(root)'}: ${issue.message}`),
+    );
+  }
+  const e = parsed.data;
+  const issues: string[] = [];
+
+  const absolute = (name: string, value: string): string => {
+    if (!isFullyQualified(value, platform)) {
+      issues.push(
+        `${name}: must be an absolute path (got "${value}"). Relative paths are rejected so data never depends on the current folder.`,
+      );
+      return value;
+    }
+    return p.normalize(value);
+  };
+
+  const repoRoot = options.repoRoot ?? repoRootFromModule();
+  const dataDir = absolute('DATA_DIR', e.DATA_DIR ?? p.join(repoRoot, 'data'));
+  // A default derived from an invalid DATA_DIR would only repeat the DATA_DIR error.
+  const modelCacheDir =
+    e.MODEL_CACHE_DIR !== undefined
+      ? absolute('MODEL_CACHE_DIR', e.MODEL_CACHE_DIR)
+      : p.join(dataDir, 'models');
+
+  if (issues.length > 0) throw new ConfigError(issues);
+
+  return {
+    env: e.NODE_ENV,
+    platform,
+    server: {
+      host: e.HOST,
+      port: e.PORT,
+      corsOrigins: e.CORS_ORIGINS.split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+      bodyLimitBytes: e.BODY_LIMIT_BYTES,
+    },
+    logLevel: e.LOG_LEVEL,
+    demoMode: e.DEMO_MODE,
+    gitBinary: e.GIT_BINARY,
+    paths: {
+      dataDir,
+      databaseFile: p.join(dataDir, 'onboarder.sqlite'),
+      reposDir: p.join(dataDir, 'repos'),
+      modelCacheDir,
+    },
+    models: {
+      embedding: {
+        provider: e.EMBEDDING_PROVIDER,
+        modelId: e.EMBEDDING_MODEL_ID,
+        dtype: e.EMBEDDING_DTYPE,
+        dimensions: e.EMBEDDING_DIMENSIONS,
+      },
+      generation: {
+        provider: e.GENERATION_PROVIDER,
+        modelId: e.GENERATION_MODEL_ID,
+        dtype: e.GENERATION_DTYPE,
+      },
+    },
+    limits: {
+      maxConcurrentJobs: e.MAX_CONCURRENT_JOBS,
+      cloneTimeoutMs: e.CLONE_TIMEOUT_MS,
+      maxCloneBytes: e.MAX_CLONE_BYTES,
+      maxFiles: e.MAX_FILES,
+      maxFileBytes: e.MAX_FILE_BYTES,
+      maxTotalScanBytes: e.MAX_TOTAL_SCAN_BYTES,
+      maxRetainedTextBytes: e.MAX_RETAINED_TEXT_BYTES,
+      previewBytes: e.PREVIEW_BYTES,
+      retentionDays: e.RETENTION_DAYS,
+      conversationTtlHours: e.CONVERSATION_TTL_HOURS,
+      generationTimeoutMs: e.GENERATION_TIMEOUT_MS,
+      rateLimitAnalyzePerHour: e.RATE_LIMIT_ANALYZE_PER_HOUR,
+      rateLimitAskPerMinute: e.RATE_LIMIT_ASK_PER_MINUTE,
+    },
+  };
+}
+
+/** Loads `<repoRoot>/.env` if present (Node's built-in loader; no dotenv dependency). */
+export function loadDotEnvFile(repoRoot: string = repoRootFromModule()): void {
+  const file = pathFor(platformOf()).join(repoRoot, '.env');
+  try {
+    process.loadEnvFile(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
