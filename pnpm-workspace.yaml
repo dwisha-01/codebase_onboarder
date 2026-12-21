@@ -10,5 +10,11 @@ onlyBuiltDependencies:
   - sharp
 
 # protobufjs's postinstall only prints a version notice; skipping it is safe.
+# The tree-sitter grammar packages would compile native Node bindings; we only use their
+# prebuilt .wasm files (via web-tree-sitter), so their build scripts are skipped.
 ignoredBuiltDependencies:
   - protobufjs
+  - tree-sitter
+  - tree-sitter-go
+  - tree-sitter-java
+  - tree-sitter-python
