@@ -300,6 +300,40 @@ describe('Python parser', () => {
   });
 });
 
+describe('type-only imports', () => {
+  it('Python: imports under `if TYPE_CHECKING:` are type-only, the else branch is not', async () => {
+    const parsed = await parsePython(
+      [
+        'import typing as t',
+        'if t.TYPE_CHECKING:',
+        '    from .app import Flask',
+        'else:',
+        '    from .runtime import thing',
+        'from .real import used',
+      ].join('\n'),
+    );
+    expect(parsed.imports.map((i) => [i.specifier, !!i.typeOnly])).toEqual([
+      ['typing', false],
+      ['.app', true],
+      ['.runtime', false],
+      ['.real', false],
+    ]);
+  });
+
+  it('TypeScript: `import type`, all-type named imports and `export type ... from` are type-only', () => {
+    const parsed = ts(
+      "import type { A } from './a';\nimport { type B, type C } from './b';\nimport { type D, e } from './d';\nexport type { F } from './f';\nimport g from './g';\n",
+    );
+    expect(parsed.imports.map((i) => [i.specifier, !!i.typeOnly])).toEqual([
+      ['./a', true],
+      ['./b', true],
+      ['./d', false],
+      ['./f', true],
+      ['./g', false],
+    ]);
+  });
+});
+
 describe('Java and Go parsers', () => {
   it('Java: package, import kinds and public symbols', async () => {
     const parsed = await parseJava(
