@@ -5,8 +5,8 @@ saves the results, deletes the clone, and shows an interactive dashboard plus an
 that runs on local models. The analyzed repository's code is **never executed**. Graph and impact results
 are _detected static relationships_, not proven runtime behavior.
 
-> **Status:** Phase 2 of 9 (ingestion). Repositories can be submitted, cloned, scanned and stored; code analysis,
-> the dashboard and Ask arrive in later phases.
+> **Status:** Phase 3 of 9 (code analysis). Repositories are cloned, scanned and statically analyzed into SQLite;
+> the graph, dashboard and Ask arrive in later phases.
 
 ## Requirements
 
@@ -59,10 +59,27 @@ Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an 
 | GET    | `/api/repositories/:id/status` | `{ stage, progress, error, attempts, canRetry, updatedAt }`                             |
 | POST   | `/api/repositories/:id/retry`  | Re-runs a failed analysis -> `202`                                                      |
 
-Stages: `queued -> cloning -> scanning -> ready | failed` today; `analyzing`, `graphing`, `chunking` and
+Stages: `queued -> cloning -> scanning -> analyzing -> ready | failed` today; `graphing`, `chunking` and
 `embedding` are added in later phases. Each job shallow-clones into `DATA_DIR/tmp` (deleted when the job ends,
 whatever the outcome), scans with the limits from `.env`, keeps full text of source/doc/config files under
 `DATA_DIR/repos/<analysisId>/files`, and records why every other file was omitted.
+
+## Static code analysis
+
+The `analyzing` stage reads the retained source text (the clone is already deleted) and never executes it.
+
+| Language                                                            | Parser                                                | Symbols, imports, endpoints | Identifier references |
+| ------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------- | --------------------- |
+| TypeScript / JavaScript / Vue / Svelte `<script>`                   | TypeScript compiler API                               | yes (ESM and CommonJS)      | yes (scope-aware)     |
+| Python, Java, Go                                                    | Tree-sitter (web-tree-sitter 0.27.3, pinned grammars) | yes                         | yes                   |
+| C, C++, C#, Rust, Kotlin, Scala, Swift, PHP, Ruby, Dart, Lua, Shell | lexical fallback                                      | symbols + imports only      | no                    |
+
+Stored per analysis: `symbols`, `imports` (classified `internal` / `third_party` / `standard_library` / `unknown`,
+with the resolved file), `import_bindings`, `identifier_references`, `symbol_references` (import uses linked to the
+declaring file and symbol, following aliases and re-exports), `endpoints` (Express-style routers, Fastify, Flask,
+FastAPI, Spring, net/http, Gin, chi, Echo) and `run_signals` (scripts, Docker/compose commands, env-example keys,
+README shell commands, runtime versions, ports). Endpoint detection is strict: only route calls on `app`, `router`,
+`server`, `fastify` (or `*Router`) objects, or framework decorators, with a literal path starting with `/`.
 
 ## Layout
 
