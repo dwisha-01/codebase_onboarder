@@ -1,6 +1,23 @@
 import type { z } from 'zod';
 import { HealthResponseSchema } from './schemas/health.js';
 import {
+  ArchitectureResponseSchema,
+  DependenciesResponseSchema,
+  EndpointsResponseSchema,
+  FileContentQuerySchema,
+  FileContentResponseSchema,
+  FilesResponseSchema,
+  GraphQuerySchema,
+  GraphResponseSchema,
+  ImpactQuerySchema,
+  ImpactResponseSchema,
+  OverviewResponseSchema,
+  RecentAnalysesQuerySchema,
+  RecentAnalysesResponseSchema,
+  SearchQuerySchema,
+  SearchResponseSchema,
+} from './schemas/read.js';
+import {
   AnalysisIdParamsSchema,
   AnalysisStatusSchema,
   AnalyzeRequestSchema,
@@ -52,6 +69,70 @@ export const apiContract = {
     params: AnalysisIdParamsSchema,
     response: AnalyzeResponseSchema,
     successStatus: 202,
+  }),
+  recentAnalyses: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories',
+    query: RecentAnalysesQuerySchema,
+    response: RecentAnalysesResponseSchema,
+  }),
+  overview: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/overview',
+    params: AnalysisIdParamsSchema,
+    response: OverviewResponseSchema,
+  }),
+  files: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/files',
+    params: AnalysisIdParamsSchema,
+    response: FilesResponseSchema,
+  }),
+  fileContent: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/files/content',
+    params: AnalysisIdParamsSchema,
+    query: FileContentQuerySchema,
+    response: FileContentResponseSchema,
+  }),
+  dependencies: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/dependencies',
+    params: AnalysisIdParamsSchema,
+    response: DependenciesResponseSchema,
+  }),
+  graph: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/graph',
+    params: AnalysisIdParamsSchema,
+    query: GraphQuerySchema,
+    response: GraphResponseSchema,
+  }),
+  impact: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/impact',
+    params: AnalysisIdParamsSchema,
+    query: ImpactQuerySchema,
+    response: ImpactResponseSchema,
+  }),
+  architecture: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/architecture',
+    params: AnalysisIdParamsSchema,
+    response: ArchitectureResponseSchema,
+  }),
+  endpoints: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/endpoints',
+    params: AnalysisIdParamsSchema,
+    response: EndpointsResponseSchema,
+  }),
+  search: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/search',
+    params: AnalysisIdParamsSchema,
+    query: SearchQuerySchema,
+    response: SearchResponseSchema,
   }),
 } as const satisfies Record<string, EndpointDefinition>;
 
