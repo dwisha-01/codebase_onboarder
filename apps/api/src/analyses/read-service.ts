@@ -1,9 +1,15 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+  EXECUTION_FLOW_NOTE,
   graphDataAvailable,
   roleOf,
   STATIC_RELATIONSHIPS_NOTE,
+  type FileRole,
+  type FileSymbolsResponse,
+  type FlowResponse,
+  type ModulesResponse,
+  type ReportResponse,
   type AnalysisStage,
   type AnalysisSummary,
   type ArchitectureResponse,
@@ -19,9 +25,12 @@ import {
 } from '@onboarder/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/database.js';
+import { flowFrom } from '../graph/flow.js';
 import { impactOf } from '../graph/impact.js';
+import { buildModules } from '../graph/modules.js';
 import { HttpError } from '../http/errors.js';
 import { safeJoin } from '../ingestion/fs-utils.js';
+import { buildReport, reportFilename } from '../report/report.js';
 import { buildSearchTerms, escapeLike, matchingLines } from '../search/search.js';
 import { analysisDataDir } from './pipeline.js';
 
@@ -536,6 +545,7 @@ export class AnalysisReadService {
     query: {
       directory?: string;
       language?: string;
+      role?: FileRole;
       minFanIn?: number;
       focus?: string;
       depth: number;
@@ -565,6 +575,7 @@ export class AnalysisReadService {
       const language = query.language.toLowerCase();
       candidates = candidates.filter((n) => n.language?.toLowerCase() === language);
     }
+    if (query.role) candidates = candidates.filter((n) => roleOf(n.path, n.kind) === query.role);
     if (query.minFanIn !== undefined)
       candidates = candidates.filter((n) => n.fan_in >= query.minFanIn!);
     if (query.focus) {
@@ -619,6 +630,7 @@ export class AnalysisReadService {
         path: n.path,
         language: n.language,
         kind: n.kind,
+        role: roleOf(n.path, n.kind),
         directory: n.directory,
         group: n.grp,
         layer: n.layer,
@@ -694,6 +706,169 @@ export class AnalysisReadService {
       maxDepth,
       affected: result.affected,
       moreBeyondMaxDepth: result.moreBeyondMaxDepth,
+    };
+  }
+
+  private requireGraphNode(id: string, path: string): NodeRow {
+    const node = this.db
+      .prepare(
+        'SELECT path, language, kind, directory, grp, layer, fan_in, fan_out, cycle_id, is_entry, entry_reasons_json FROM graph_nodes WHERE analysis_id = ? AND path = ?',
+      )
+      .get(id, path) as NodeRow | undefined;
+    if (!node)
+      throw new HttpError(
+        404,
+        'file_not_in_graph',
+        'This file is not part of the dependency graph.',
+      );
+    return node;
+  }
+
+  flow(id: string, entry: string, depth: number, maxNodes: number): FlowResponse {
+    this.requireReady(id);
+    this.requireGraphNode(id, entry);
+    const nodes = new Map(this.nodes(id).map((n) => [n.path, n]));
+    const result = flowFrom(
+      entry,
+      this.edges(id).map((e) => ({
+        source: e.source,
+        target: e.target,
+        line: e.line,
+        importCount: e.import_count,
+        typeOnly: e.type_only === 1,
+      })),
+      depth,
+      maxNodes,
+    );
+    return {
+      note: STATIC_RELATIONSHIPS_NOTE,
+      flowNote: EXECUTION_FLOW_NOTE,
+      entry,
+      depth,
+      entryPoints: [...nodes.values()]
+        .filter((n) => n.is_entry === 1)
+        .sort((a, b) => a.path.localeCompare(b.path))
+        .map((n) => ({ path: n.path, reasons: JSON.parse(n.entry_reasons_json) as string[] })),
+      nodes: [...result.depths.entries()].map(([path, d]) => {
+        const node = nodes.get(path)!;
+        return {
+          path,
+          depth: d,
+          language: node.language,
+          role: roleOf(path, node.kind),
+          fanOut: node.fan_out,
+          isEntry: node.is_entry === 1,
+          unexplored: result.unexplored.get(path) ?? 0,
+        };
+      }),
+      edges: result.edges,
+      truncated: result.truncated,
+    };
+  }
+
+  modules(
+    id: string,
+    level: number,
+    role: FileRole | undefined,
+    maxImportsPerEdge: number,
+  ): ModulesResponse {
+    this.requireReady(id);
+    const nodes = this.nodes(id).filter((n) => !role || roleOf(n.path, n.kind) === role);
+    const kept = new Set(nodes.map((n) => n.path));
+    const imports = this.edges(id)
+      .filter((e) => kept.has(e.source) && kept.has(e.target))
+      .map((e) => ({
+        source: e.source,
+        target: e.target,
+        line: e.line,
+        typeOnly: e.type_only === 1,
+      }));
+    const { groups, edges } = buildModules(
+      nodes.map((n) => ({
+        path: n.path,
+        language: n.language,
+        fanIn: n.fan_in,
+        fanOut: n.fan_out,
+      })),
+      imports,
+      level,
+      maxImportsPerEdge,
+    );
+    return {
+      note: STATIC_RELATIONSHIPS_NOTE,
+      level,
+      groups,
+      edges,
+      totals: { files: nodes.length, edges: imports.length },
+    };
+  }
+
+  fileSymbols(id: string, path: string): FileSymbolsResponse {
+    this.requireReady(id);
+    const file = this.db
+      .prepare('SELECT 1 FROM files WHERE analysis_id = ? AND path = ?')
+      .get(id, path);
+    if (!file) throw new HttpError(404, 'file_not_found', 'This file is not part of the analysis.');
+    const rows = this.db
+      .prepare(
+        'SELECT name, kind, start_line, end_line, exported, parent FROM symbols WHERE analysis_id = ? AND path = ? ORDER BY start_line, name',
+      )
+      .all(id, path) as {
+      name: string;
+      kind: string;
+      start_line: number;
+      end_line: number;
+      exported: number;
+      parent: string | null;
+    }[];
+    return {
+      path,
+      symbols: rows.map((r) => ({
+        name: r.name,
+        kind: r.kind,
+        startLine: r.start_line,
+        endLine: r.end_line,
+        exported: r.exported === 1,
+        parent: r.parent,
+      })),
+    };
+  }
+
+  report(id: string, now: Date = new Date()): ReportResponse {
+    this.requireReady(id);
+    const overview = this.overview(id, 'all');
+    const topFanIn = this.nodes(id)
+      .filter((n) => n.fan_in > 0)
+      .sort((a, b) => b.fan_in - a.fan_in || a.path.localeCompare(b.path))
+      .slice(0, 15)
+      .map((n) => ({ path: n.path, fanIn: n.fan_in, fanOut: n.fan_out }));
+    const cycles = (
+      this.db
+        .prepare(
+          'SELECT cycle_id, size, files_json FROM graph_cycles WHERE analysis_id = ? ORDER BY cycle_id',
+        )
+        .all(id) as { cycle_id: number; size: number; files_json: string }[]
+    ).map((c) => ({ id: c.cycle_id, size: c.size, files: JSON.parse(c.files_json) as string[] }));
+    const parseFailures = this.db
+      .prepare(
+        "SELECT path, CASE status WHEN 'partial' THEN 'syntax errors' ELSE 'parser error' END AS status FROM file_analyses WHERE analysis_id = ? AND status IN ('partial', 'error') ORDER BY path",
+      )
+      .all(id) as { path: string; status: string }[];
+    const generatedAt = now.toISOString();
+    return {
+      filename: reportFilename(overview.analysis.owner, overview.analysis.name),
+      generatedAt,
+      markdown: buildReport({
+        overview,
+        appOverview: this.overview(id, 'app'),
+        architecture: this.architecture(id),
+        dependencies: this.dependencies(id),
+        endpoints: this.endpoints(id),
+        topFanIn,
+        cycles,
+        parseFailures,
+        generatedAt,
+      }),
     };
   }
 

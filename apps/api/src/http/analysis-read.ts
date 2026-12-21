@@ -22,6 +22,16 @@ export function analysisReadRouter(read: AnalysisReadService): Router {
     read.impact(params.id, query.path, query.maxDepth),
   );
   registerRoute(router, apiContract.architecture, ({ params }) => read.architecture(params.id));
+  registerRoute(router, apiContract.flow, ({ params, query }) =>
+    read.flow(params.id, query.entry, query.depth, query.maxNodes),
+  );
+  registerRoute(router, apiContract.modules, ({ params, query }) =>
+    read.modules(params.id, query.level, query.role, query.maxImportsPerEdge),
+  );
+  registerRoute(router, apiContract.fileSymbols, ({ params, query }) =>
+    read.fileSymbols(params.id, query.path),
+  );
+  registerRoute(router, apiContract.report, ({ params }) => read.report(params.id));
   registerRoute(router, apiContract.endpoints, ({ params }) => read.endpoints(params.id));
   registerRoute(router, apiContract.search, ({ params, query }) => read.search(params.id, query));
   return router;
