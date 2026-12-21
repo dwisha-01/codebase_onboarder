@@ -54,6 +54,8 @@ const EnvSchema = z.object({
   FILE_VIEW_MAX_BYTES: positiveInt(1 * MB),
   GRAPH_MAX_NODES: positiveInt(1500),
   GRAPH_MAX_EDGES: positiveInt(5000),
+  MAX_CHUNKS: positiveInt(20_000),
+  EMBEDDING_BATCH_SIZE: positiveInt(16),
 });
 
 export type ModelProviderName = 'transformers' | 'fake';
@@ -100,6 +102,9 @@ export interface Config {
     fileViewMaxBytes: number;
     graphMaxNodes: number;
     graphMaxEdges: number;
+    /** Chunks kept per analysis for Ask (application code first). */
+    maxChunks: number;
+    embeddingBatchSize: number;
   };
 }
 
@@ -210,6 +215,8 @@ export function loadConfig(
       fileViewMaxBytes: e.FILE_VIEW_MAX_BYTES,
       graphMaxNodes: e.GRAPH_MAX_NODES,
       graphMaxEdges: e.GRAPH_MAX_EDGES,
+      maxChunks: e.MAX_CHUNKS,
+      embeddingBatchSize: e.EMBEDDING_BATCH_SIZE,
     },
   };
 }

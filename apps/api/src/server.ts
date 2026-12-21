@@ -72,7 +72,7 @@ async function main(): Promise<void> {
     gitAvailable: git.ok,
   });
   const recovered = await analyses.recover();
-  if (recovered.requeued || recovered.interrupted) {
+  if (recovered.requeued || recovered.interrupted || recovered.reindexing) {
     logger.info(recovered, 'recovered unfinished analyses');
   }
 

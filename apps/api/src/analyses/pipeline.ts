@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { AnalysisError, AnalysisStage } from '@onboarder/shared';
+import type { AnalysisError, AnalysisStage, ModelStatus } from '@onboarder/shared';
 import { analyzeRepository } from '../analysis/analyzer.js';
 import { runGraphingStage } from '../graph/stage.js';
+import { runChunkingStage, runEmbeddingStage } from '../indexing/stage.js';
+import type { EmbeddingProvider } from '../providers/embedding.js';
 import type { Config } from '../config.js';
 import type { Logger } from '../logger.js';
 import { detectConfigFiles } from '../ingestion/config-detect.js';
@@ -34,6 +36,9 @@ export interface PipelineDeps {
   /** Maps a validated repository to the URL git clones. Tests point this at local fixtures. */
   cloneUrlFor?: (job: JobRow) => string;
   allowedProtocols?: string[];
+  embedding: EmbeddingProvider;
+  /** Checked when the embedding stage starts, since models can be downloaded while the API runs. */
+  embeddingStatus: () => ModelStatus;
 }
 
 export class PipelineError extends Error {
@@ -152,7 +157,40 @@ export async function runAnalysis(
     });
     log.info(graph, 'graph stored');
 
-    // Chunking and embedding stages are added in a later phase.
+    // From here on the dashboard can read the analysis (see GRAPH_DATA_STAGE in shared).
+    stage = 'chunking';
+    store.setStage(id, 'chunking', STAGE_PROGRESS.chunking);
+    const chunkSpan = STAGE_PROGRESS.embedding - STAGE_PROGRESS.chunking;
+    const chunking = await runChunkingStage(id, store.db, {
+      files: scan.files,
+      readText: (file) => fs.readFile(safeJoin(filesDir, file), 'utf8'),
+      maxChunks: config.limits.maxChunks,
+      signal,
+      onProgress: (done, total) =>
+        store.setProgress(
+          id,
+          STAGE_PROGRESS.chunking + chunkSpan * (total === 0 ? 1 : done / total),
+        ),
+    });
+    log.info(chunking, 'chunks stored');
+
+    stage = 'embedding';
+    store.setStage(id, 'embedding', STAGE_PROGRESS.embedding);
+    const embedSpan = STAGE_PROGRESS.ready - STAGE_PROGRESS.embedding;
+    const embedded = await runEmbeddingStage(id, store.db, {
+      provider: deps.embedding,
+      modelStatus: deps.embeddingStatus(),
+      batchSize: config.limits.embeddingBatchSize,
+      signal,
+      onProgress: (done, total) =>
+        store.setProgress(
+          id,
+          STAGE_PROGRESS.embedding + embedSpan * (total === 0 ? 1 : done / total),
+        ),
+    });
+    if (embedded.state === 'ready') log.info(embedded, 'embeddings stored');
+    else log.warn({ code: embedded.code }, embedded.message);
+
     store.markReady(id);
     log.info(
       {

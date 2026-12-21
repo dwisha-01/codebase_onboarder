@@ -15,6 +15,8 @@ export interface TestContextOptions {
   clone?: PipelineDeps['clone'];
   scan?: PipelineDeps['scan'];
   cloneUrlFor?: PipelineDeps['cloneUrlFor'];
+  embedding?: PipelineDeps['embedding'];
+  embeddingStatus?: PipelineDeps['embeddingStatus'];
 }
 
 /** A fully wired app on a temp DATA_DIR and an in-memory database, with fake model providers. */
@@ -39,6 +41,8 @@ export function createTestContext(options: TestContextOptions = {}) {
     clone: options.clone,
     scan: options.scan,
     cloneUrlFor: options.cloneUrlFor,
+    embedding: options.embedding,
+    embeddingStatus: options.embeddingStatus,
     // Fixture repositories are cloned over the file:// protocol; production allows https only.
     allowedProtocols: options.cloneUrlFor ? ['file'] : undefined,
   });

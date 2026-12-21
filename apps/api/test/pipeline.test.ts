@@ -309,7 +309,7 @@ describe('analysis pipeline', () => {
     fs.mkdirSync(leftover, { recursive: true });
     fs.writeFileSync(path.join(leftover, 'x.txt'), 'stale');
 
-    expect(await ctx.analyses.recover()).toEqual({ requeued: 1, interrupted: 1 });
+    expect(await ctx.analyses.recover()).toEqual({ requeued: 1, interrupted: 1, reindexing: 0 });
     expect(fs.existsSync(leftover)).toBe(false);
     expect(ctx.analyses.status('22222222-2222-4222-8222-222222222222')).toMatchObject({
       stage: 'failed',

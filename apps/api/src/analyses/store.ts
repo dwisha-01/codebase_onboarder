@@ -44,7 +44,7 @@ export interface CloneInfo {
 /** All SQL for analyses and jobs. Synchronous (better-sqlite3), so each call is atomic. */
 export class AnalysisStore {
   constructor(
-    private readonly db: Db,
+    readonly db: Db,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -178,6 +178,9 @@ export class AnalysisStore {
       'graph_cycles',
       'architecture',
       'file_search',
+      'chunk_search',
+      'chunks',
+      'ask_index',
     ]) {
       this.db.prepare(`DELETE FROM ${table} WHERE analysis_id = ?`).run(id);
     }

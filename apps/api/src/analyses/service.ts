@@ -6,30 +6,76 @@ import {
   validateRef,
   type AnalysisStatus,
   type AnalyzeRequest,
+  type ModelStatus,
 } from '@onboarder/shared';
 import { HttpError } from '../http/errors.js';
+import { IndexStore } from '../indexing/index-store.js';
+import { Retriever } from '../indexing/retrieval.js';
+import { runEmbeddingStage } from '../indexing/stage.js';
+import type { EmbeddingProvider } from '../providers/embedding.js';
+import { createEmbeddingProvider, currentModelStatus } from '../providers/index.js';
 import { removeDirectory } from '../ingestion/fs-utils.js';
 import { JobQueue } from './job-queue.js';
 import { runAnalysis, type PipelineDeps } from './pipeline.js';
 import type { AnalysisStore } from './store.js';
 
-export interface AnalysisServiceOptions extends Omit<PipelineDeps, 'store'> {
+export interface AnalysisServiceOptions extends Omit<
+  PipelineDeps,
+  'store' | 'embedding' | 'embeddingStatus'
+> {
   store: AnalysisStore;
   gitAvailable: boolean;
+  /** Defaults to the configured provider; tests inject fakes. */
+  embedding?: EmbeddingProvider;
+  embeddingStatus?: () => ModelStatus;
 }
 
 /** Submits, retries and reports analyses. Jobs run in the background, never inside a request. */
 export class AnalysisService {
   readonly queue: JobQueue;
+  /** Rebuilds Ask indexes of finished analyses (e.g. after the embedding model was downloaded). */
+  readonly indexQueue: JobQueue;
+  readonly retriever: Retriever;
+  readonly indexes: IndexStore;
+  readonly embedding: EmbeddingProvider;
   private readonly store: AnalysisStore;
+  private readonly pipeline: PipelineDeps;
 
   constructor(private readonly options: AnalysisServiceOptions) {
     this.store = options.store;
+    this.embedding = options.embedding ?? createEmbeddingProvider(options.config);
+    const embeddingStatus =
+      options.embeddingStatus ?? (() => currentModelStatus(options.config, 'embedding'));
+    this.pipeline = { ...options, embedding: this.embedding, embeddingStatus };
+    this.indexes = new IndexStore(this.store.db);
+    this.retriever = new Retriever(this.store.db, this.embedding);
     this.queue = new JobQueue(
       options.config.limits.maxConcurrentJobs,
-      (id, signal) => runAnalysis(id, signal, options),
+      (id, signal) => runAnalysis(id, signal, this.pipeline),
       (id, error) => options.logger.error({ err: error, analysisId: id }, 'job runner crashed'),
     );
+    this.indexQueue = new JobQueue(
+      1,
+      async (id, signal) => {
+        const result = await runEmbeddingStage(id, this.store.db, {
+          provider: this.embedding,
+          modelStatus: embeddingStatus(),
+          batchSize: options.config.limits.embeddingBatchSize,
+          signal,
+        });
+        this.retriever.invalidate(id);
+        options.logger.info({ analysisId: id, state: result.state }, 'ask index rebuilt');
+      },
+      (id, error) => options.logger.error({ err: error, analysisId: id }, 'index job crashed'),
+    );
+  }
+
+  /** Ready analyses whose Ask index is unfinished or waited for a model that is now present. */
+  resumeIndexing(): number {
+    const status = this.pipeline.embeddingStatus();
+    const ids = this.indexes.needsIndexing(status.present);
+    for (const id of ids) this.indexQueue.enqueue(id);
+    return ids.length;
   }
 
   submit(input: AnalyzeRequest): string {
@@ -80,7 +126,7 @@ export class AnalysisService {
    * Called once at startup: deletes leftover temporary clones, re-queues jobs that never started and
    * marks jobs that were mid-run as failed (retryable), since their work was lost with the process.
    */
-  async recover(): Promise<{ requeued: number; interrupted: number }> {
+  async recover(): Promise<{ requeued: number; interrupted: number; reindexing: number }> {
     await removeDirectory(this.options.config.paths.tempDir);
     await fs.mkdir(this.options.config.paths.tempDir, { recursive: true });
     let requeued = 0;
@@ -100,10 +146,11 @@ export class AnalysisService {
         interrupted++;
       }
     }
-    return { requeued, interrupted };
+    const reindexing = this.resumeIndexing();
+    return { requeued, interrupted, reindexing };
   }
 
-  shutdown(): Promise<void> {
-    return this.queue.shutdown();
+  async shutdown(): Promise<void> {
+    await Promise.all([this.queue.shutdown(), this.indexQueue.shutdown()]);
   }
 }
