@@ -251,4 +251,53 @@ export const migrations: Migration[] = [
       CREATE VIRTUAL TABLE file_search USING fts5(path, content, analysis_id UNINDEXED, tokenize = 'trigram');
     `,
   },
+  {
+    version: 5,
+    name: 'ask-index',
+    sql: `
+      CREATE TABLE chunks (
+        id           INTEGER PRIMARY KEY,
+        analysis_id  TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        path         TEXT NOT NULL,
+        start_line   INTEGER NOT NULL,
+        end_line     INTEGER NOT NULL,
+        chunk_type   TEXT NOT NULL,
+        symbol       TEXT,
+        language     TEXT,
+        content      TEXT NOT NULL,
+        -- sha256 of the exact text that is embedded (header + content); the embedding cache key.
+        content_hash TEXT NOT NULL
+      );
+      CREATE INDEX chunks_analysis ON chunks (analysis_id, path, start_line);
+
+      -- Vectors are shared across analyses: the same text under the same model is embedded once.
+      CREATE TABLE embedding_cache (
+        model_id     TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        dimensions   INTEGER NOT NULL,
+        vector       BLOB NOT NULL,
+        created_at   TEXT NOT NULL,
+        PRIMARY KEY (model_id, content_hash)
+      );
+
+      -- Word-level BM25 over chunks for hybrid retrieval (file_search uses trigrams for substring search).
+      CREATE VIRTUAL TABLE chunk_search USING fts5(
+        content, symbol, path, chunk_id UNINDEXED, analysis_id UNINDEXED,
+        tokenize = 'unicode61 remove_diacritics 2'
+      );
+
+      CREATE TABLE ask_index (
+        analysis_id       TEXT PRIMARY KEY REFERENCES analyses (id) ON DELETE CASCADE,
+        state             TEXT NOT NULL,
+        embedding_model   TEXT,
+        chunks            INTEGER NOT NULL DEFAULT 0,
+        embedded          INTEGER NOT NULL DEFAULT 0,
+        reused_from_cache INTEGER NOT NULL DEFAULT 0,
+        reason_code       TEXT,
+        reason_message    TEXT,
+        fix_command       TEXT,
+        updated_at        TEXT NOT NULL
+      );
+    `,
+  },
 ];
