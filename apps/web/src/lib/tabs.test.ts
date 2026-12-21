@@ -23,7 +23,6 @@ describe('tab availability rules', () => {
       'flow',
       'modules',
       'impact',
-      'ask',
     ]);
   });
 
@@ -48,7 +47,7 @@ describe('tab availability rules', () => {
   });
 
   it('Ask waits for embeddings (rule lives in the config)', () => {
-    const ask = { ...tab('ask'), comingSoon: false };
+    const ask = tab('ask');
     expect(tabAvailability(ask, 'chunking').state).toBe('waiting');
     expect(tabAvailability(ask, 'embedding').state).toBe('waiting');
     expect(tabAvailability(ask, 'ready').state).toBe('available');

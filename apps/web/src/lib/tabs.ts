@@ -37,7 +37,7 @@ export const ANALYSIS_TABS: readonly TabConfig[] = [
   { id: 'modules', label: 'Module Map', availableFrom: GRAPH_DATA_STAGE, comingSoon: true },
   { id: 'search', label: 'Search', availableFrom: GRAPH_DATA_STAGE },
   { id: 'impact', label: 'Impact', availableFrom: GRAPH_DATA_STAGE, comingSoon: true },
-  { id: 'ask', label: 'Ask', availableFrom: EMBEDDINGS_STAGE, comingSoon: true },
+  { id: 'ask', label: 'Ask', availableFrom: EMBEDDINGS_STAGE },
 ];
 
 export type TabAvailability =

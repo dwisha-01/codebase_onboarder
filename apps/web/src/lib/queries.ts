@@ -15,6 +15,9 @@ export const queryKeys = {
   dependencies: (id: string) => ['analysis', id, 'dependencies'] as const,
   architecture: (id: string) => ['analysis', id, 'architecture'] as const,
   search: (id: string, q: string, mode: string) => ['analysis', id, 'search', mode, q] as const,
+  askIndex: (id: string) => ['analysis', id, 'ask-index'] as const,
+  conversation: (id: string, conversationId: string) =>
+    ['analysis', id, 'conversation', conversationId] as const,
 };
 
 const isClientError = (error: unknown) =>
@@ -141,5 +144,30 @@ export function useSearch(id: string, q: string, mode: 'all' | 'path' | 'content
     enabled: q.trim().length > 0,
     placeholderData: keepPreviousData,
     ...stable,
+  });
+}
+
+/** Q&A index state; polls while it is being built (for example right after models were downloaded). */
+export function useAskIndex(id: string) {
+  return useQuery({
+    queryKey: queryKeys.askIndex(id),
+    queryFn: ({ signal }) => api.askIndex({ params: { id }, signal }),
+    retry: (count, error) => !isClientError(error) && count < 2,
+    refetchInterval: (query) => {
+      const state = query.state.data?.state;
+      return state === 'pending' || state === 'indexing' ? 3000 : false;
+    },
+  });
+}
+
+/** Earlier turns of a conversation (kept on the server, so a reload shows them again). */
+export function useConversation(id: string, conversationId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.conversation(id, conversationId ?? ''),
+    queryFn: ({ signal }) =>
+      api.conversation({ params: { id, conversationId: conversationId! }, signal }),
+    enabled: !!conversationId,
+    retry: false,
+    staleTime: Infinity,
   });
 }

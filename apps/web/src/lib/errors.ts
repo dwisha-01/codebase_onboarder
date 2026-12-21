@@ -21,6 +21,12 @@ export function describeError(error: unknown): FriendlyError {
         };
       case 'analysis_not_ready':
         return { title: 'Results are not ready yet', message: error.message };
+      case 'ask_index_unavailable':
+        return { title: 'Ask is not available yet', message: error.message };
+      case 'rate_limited':
+        return { title: 'Too many questions at once', message: error.message };
+      case 'conversation_not_found':
+        return { title: 'Conversation expired', message: error.message };
       case 'validation_error': {
         const first = Array.isArray(error.details)
           ? (error.details[0] as { message?: unknown } | undefined)

@@ -12,6 +12,7 @@ import { ANALYSIS_TABS, findTab, tabAvailability, type TabId } from '@/lib/tabs'
 import { cn } from '@/lib/utils';
 import { StageBadge } from '../home';
 import { ArchitectureTab } from './architecture';
+import { AskTab } from './ask';
 import { DependenciesTab } from './dependencies';
 import { FilesTab } from './files';
 import { OverviewTab } from './overview';
@@ -24,6 +25,7 @@ const TAB_CONTENT: Partial<Record<TabId, (props: { id: string }) => ReactNode>> 
   dependencies: DependenciesTab,
   architecture: ArchitectureTab,
   search: SearchTab,
+  ask: AskTab,
 };
 
 function RepoHeader({ id }: { id: string }) {
