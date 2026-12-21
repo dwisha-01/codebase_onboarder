@@ -108,6 +108,24 @@ describe('run signals', () => {
     );
   });
 
+  it('reads compose long-syntax ports (published host port)', async () => {
+    const { runSignals } = await analyzeFixture({
+      'compose.yaml': [
+        'services:',
+        '  api:',
+        '    ports:',
+        '      - target: 3000',
+        '        published: "8080"',
+        '        protocol: tcp',
+        '      - "9229"',
+      ].join('\n'),
+    });
+    expect(rows(runSignals, 'port')).toEqual([
+      ['api', '8080', 'compose.yaml', 5],
+      ['api', '9229', 'compose.yaml', 7],
+    ]);
+  });
+
   it('never stores values from env example files (they may hold real secrets)', async () => {
     const { runSignals } = await analyzeFixture({ '.env.sample': 'SECRET_TOKEN=abc123\n' });
     expect(runSignals).toEqual([

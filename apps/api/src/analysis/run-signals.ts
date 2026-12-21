@@ -407,6 +407,13 @@ function extractComposeSignals(path: string, text: string, add: (signal: RunSign
       return;
     }
     if (portsIndent !== -1) {
+      // Long syntax: "- target: 3000" followed by "published: 8080".
+      const published = /^\s*(?:-\s*)?published:\s*["']?(\d+)/.exec(raw);
+      if (published) {
+        add({ kind: 'port', name: service, value: published[1]!, path, line: lineNo });
+        return;
+      }
+      if (/^\s*(?:-\s*)?(target|protocol|mode|host_ip|name|app_protocol):/.test(raw)) return;
       const item = /^\s*-\s*(.+)$/.exec(raw)?.[1];
       const port = item ? composePort(item) : null;
       if (port) add({ kind: 'port', name: service, value: port.host, path, line: lineNo });
