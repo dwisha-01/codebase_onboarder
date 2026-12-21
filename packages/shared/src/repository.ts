@@ -128,6 +128,40 @@ export const ANALYSIS_STAGES = [
 export const AnalysisStageSchema = z.enum(ANALYSIS_STAGES);
 export type AnalysisStage = z.infer<typeof AnalysisStageSchema>;
 
+/** Pipeline order of the working stages (failed is not part of the order). */
+export const STAGE_ORDER: readonly AnalysisStage[] = [
+  'queued',
+  'cloning',
+  'scanning',
+  'analyzing',
+  'graphing',
+  'chunking',
+  'embedding',
+  'ready',
+];
+
+/** True when `stage` has reached (or passed) `minimum`. A failed analysis has reached nothing. */
+export function stageAtLeast(stage: AnalysisStage, minimum: AnalysisStage): boolean {
+  if (stage === 'failed') return false;
+  return STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf(minimum);
+}
+
+/**
+ * Scan, code-analysis and graph results are stored at the end of `graphing`, so the read APIs
+ * (overview, files, dependencies, graph, impact, architecture, search) are usable from `chunking` on.
+ * Ask additionally needs `ready` (embeddings).
+ */
+export const GRAPH_DATA_STAGE: AnalysisStage = 'chunking';
+export const EMBEDDINGS_STAGE: AnalysisStage = 'ready';
+
+export function graphDataAvailable(stage: AnalysisStage): boolean {
+  return stageAtLeast(stage, GRAPH_DATA_STAGE);
+}
+
+export function isTerminalStage(stage: AnalysisStage): boolean {
+  return stage === 'ready' || stage === 'failed';
+}
+
 export const AnalysisErrorSchema = z.object({
   /** Machine-readable, e.g. repository_not_found, ref_not_found, clone_timeout, repository_too_large. */
   code: z.string(),

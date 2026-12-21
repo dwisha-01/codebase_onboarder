@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AnalysisStageSchema } from '../repository.js';
+import { FileRoleSchema } from '../roles.js';
 
 /** Every response about relationships carries this note: results come from reading code, not running it. */
 export const STATIC_RELATIONSHIPS_NOTE =
@@ -79,9 +80,15 @@ export const RunSignalSchema = z.object({
 
 // --- Overview -----------------------------------------------------------------------
 
+export const OverviewQuerySchema = z.object({
+  /** app: only application source (no tests, examples, docs, config); all: every file. */
+  scope: z.enum(['app', 'all']).default('app'),
+});
+
 export const OverviewResponseSchema = z.object({
   note: Note,
   analysis: AnalysisSummarySchema,
+  scope: z.enum(['app', 'all']),
   summary: z.string(),
   counts: z.object({
     files: z.number().int(),
@@ -92,11 +99,16 @@ export const OverviewResponseSchema = z.object({
     exportedSymbols: z.number().int(),
     endpoints: z.number().int(),
     imports: z.number().int(),
+    internalImports: z.number().int(),
+    thirdPartyImports: z.number().int(),
+    standardLibraryImports: z.number().int(),
+    unknownImports: z.number().int(),
     internalEdges: z.number().int(),
     cycles: z.number().int(),
     entryPoints: z.number().int(),
   }),
   filesByKind: z.array(z.object({ kind: FileKindSchema, count: z.number().int() })),
+  filesByRole: z.array(z.object({ role: FileRoleSchema, count: z.number().int() })),
   languages: z.array(
     z.object({ language: z.string(), files: z.number().int(), lines: z.number().int() }),
   ),
@@ -116,6 +128,7 @@ export const FileEntrySchema = z.object({
   path: z.string(),
   language: z.string().nullable(),
   kind: FileKindSchema,
+  role: FileRoleSchema,
   sizeBytes: z.number().int(),
   lineCount: z.number().int(),
   textRetained: z.boolean(),
@@ -192,6 +205,17 @@ export const DependenciesResponseSchema = z.object({
     edges: z.number().int(),
     filesWithImports: z.number().int(),
   }),
+  /** Internal imports (source file:line -> resolved target), ordered by source file and line. */
+  internalImports: z.array(
+    z.object({
+      path: z.string(),
+      line: z.number().int(),
+      specifier: z.string(),
+      target: z.string(),
+      typeOnly: z.boolean(),
+    }),
+  ),
+  internalImportsTruncated: z.boolean(),
   unknown: z.array(
     z.object({
       path: z.string(),
@@ -342,11 +366,14 @@ export const SearchQuerySchema = z.object({
 
 export const SearchResponseSchema = z.object({
   query: z.string(),
-  pathMatches: z.array(z.object({ path: z.string(), language: z.string().nullable() })),
+  pathMatches: z.array(
+    z.object({ path: z.string(), language: z.string().nullable(), role: FileRoleSchema }),
+  ),
   contentMatches: z.array(
     z.object({
       path: z.string(),
       language: z.string().nullable(),
+      role: FileRoleSchema,
       score: z.number(),
       lines: z.array(
         z.object({

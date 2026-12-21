@@ -11,6 +11,7 @@ import {
   GraphResponseSchema,
   ImpactQuerySchema,
   ImpactResponseSchema,
+  OverviewQuerySchema,
   OverviewResponseSchema,
   RecentAnalysesQuerySchema,
   RecentAnalysesResponseSchema,
@@ -80,6 +81,7 @@ export const apiContract = {
     method: 'GET',
     path: '/api/repositories/:id/overview',
     params: AnalysisIdParamsSchema,
+    query: OverviewQuerySchema,
     response: OverviewResponseSchema,
   }),
   files: defineEndpoint({
