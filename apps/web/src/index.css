@@ -78,3 +78,96 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+/* Syntax highlighting (highlight.js classes), tuned for contrast in both themes. */
+.hl .hljs-comment,
+.hl .hljs-quote {
+  color: oklch(0.55 0.02 250);
+  font-style: italic;
+}
+.hl .hljs-keyword,
+.hl .hljs-selector-tag,
+.hl .hljs-meta .hljs-keyword,
+.hl .hljs-doctag {
+  color: oklch(0.5 0.2 300);
+}
+.hl .hljs-string,
+.hl .hljs-regexp,
+.hl .hljs-addition {
+  color: oklch(0.5 0.14 150);
+}
+.hl .hljs-number,
+.hl .hljs-literal,
+.hl .hljs-symbol,
+.hl .hljs-bullet {
+  color: oklch(0.55 0.15 45);
+}
+.hl .hljs-title,
+.hl .hljs-title.function_,
+.hl .hljs-section {
+  color: oklch(0.5 0.15 250);
+}
+.hl .hljs-type,
+.hl .hljs-built_in,
+.hl .hljs-title.class_ {
+  color: oklch(0.52 0.13 200);
+}
+.hl .hljs-attr,
+.hl .hljs-attribute,
+.hl .hljs-variable,
+.hl .hljs-template-variable,
+.hl .hljs-property {
+  color: oklch(0.5 0.12 20);
+}
+.hl .hljs-meta,
+.hl .hljs-deletion {
+  color: oklch(0.55 0.15 25);
+}
+.dark .hl .hljs-comment,
+.dark .hl .hljs-quote {
+  color: oklch(0.65 0.02 250);
+}
+.dark .hl .hljs-keyword,
+.dark .hl .hljs-selector-tag,
+.dark .hl .hljs-meta .hljs-keyword,
+.dark .hl .hljs-doctag {
+  color: oklch(0.78 0.13 300);
+}
+.dark .hl .hljs-string,
+.dark .hl .hljs-regexp,
+.dark .hl .hljs-addition {
+  color: oklch(0.8 0.13 150);
+}
+.dark .hl .hljs-number,
+.dark .hl .hljs-literal,
+.dark .hl .hljs-symbol,
+.dark .hl .hljs-bullet {
+  color: oklch(0.82 0.12 60);
+}
+.dark .hl .hljs-title,
+.dark .hl .hljs-title.function_,
+.dark .hl .hljs-section {
+  color: oklch(0.8 0.11 250);
+}
+.dark .hl .hljs-type,
+.dark .hl .hljs-built_in,
+.dark .hl .hljs-title.class_ {
+  color: oklch(0.82 0.1 200);
+}
+.dark .hl .hljs-attr,
+.dark .hl .hljs-attribute,
+.dark .hl .hljs-variable,
+.dark .hl .hljs-template-variable,
+.dark .hl .hljs-property {
+  color: oklch(0.8 0.1 30);
+}
+.dark .hl .hljs-meta,
+.dark .hl .hljs-deletion {
+  color: oklch(0.78 0.12 25);
+}
+.hl .hljs-emphasis {
+  font-style: italic;
+}
+.hl .hljs-strong {
+  font-weight: 600;
+}
