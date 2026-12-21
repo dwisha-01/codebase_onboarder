@@ -41,10 +41,13 @@ export function askIndexRouter(analyses: AnalysisService): Router {
     }
     return analyses.indexes.status(params.id);
   });
-  registerRoute(router, apiContract.semanticSearch, async ({ params, query, req }) => {
+  registerRoute(router, apiContract.semanticSearch, async ({ params, query, res }) => {
     requireAskIndex(analyses, params.id);
     const controller = new AbortController();
-    req.on('close', () => controller.abort());
+    // res 'close' before the response ends means the client went away (req 'close' fires once the body is read).
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
     const hits = await analyses.retriever.retrieve(params.id, query.q, {
       limit: query.limit,
       signal: controller.signal,
