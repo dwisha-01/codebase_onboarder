@@ -1,6 +1,8 @@
 import type { AnalysisError, AnalysisStage, GitHubRepository } from '@onboarder/shared';
 import type { Db } from '../db/database.js';
+import type { ArchitectureResponse } from '@onboarder/shared';
 import type { AnalysisOutput } from '../analysis/analyzer.js';
+import type { GraphEdgeData, GraphNodeData } from '../graph/build.js';
 import type { DetectedConfig } from '../ingestion/config-detect.js';
 import type { ParsedManifest } from '../ingestion/manifests.js';
 import type { ScanResult } from '../ingestion/scanner.js';
@@ -166,6 +168,81 @@ export class AnalysisStore {
     ]) {
       this.db.prepare(`DELETE FROM ${table} WHERE analysis_id = ?`).run(id);
     }
+    this.deleteGraph(id);
+  }
+
+  deleteGraph(id: string): void {
+    for (const table of [
+      'graph_nodes',
+      'graph_edges',
+      'graph_cycles',
+      'architecture',
+      'file_search',
+    ]) {
+      this.db.prepare(`DELETE FROM ${table} WHERE analysis_id = ?`).run(id);
+    }
+  }
+
+  /** Stores the dependency graph, metrics, cycles, entry points and architecture in one transaction. */
+  saveGraph(
+    id: string,
+    graph: {
+      nodes: (GraphNodeData & { group: string; layer: string | null; entryReasons: string[] })[];
+      edges: GraphEdgeData[];
+      cycles: string[][];
+      architecture: Omit<ArchitectureResponse, 'note'>;
+    },
+  ): void {
+    const insertNode = this.db.prepare(
+      `INSERT INTO graph_nodes (analysis_id, path, language, kind, directory, grp, layer, fan_in, fan_out, cycle_id, is_entry, entry_reasons_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertEdge = this.db.prepare(
+      `INSERT INTO graph_edges (analysis_id, source, target, import_count, line, type_only) VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    const insertCycle = this.db.prepare(
+      `INSERT INTO graph_cycles (analysis_id, cycle_id, size, files_json) VALUES (?, ?, ?, ?)`,
+    );
+    this.db.transaction(() => {
+      for (const table of ['graph_nodes', 'graph_edges', 'graph_cycles', 'architecture']) {
+        this.db.prepare(`DELETE FROM ${table} WHERE analysis_id = ?`).run(id);
+      }
+      for (const n of graph.nodes) {
+        insertNode.run(
+          id,
+          n.path,
+          n.language,
+          n.kind,
+          n.directory,
+          n.group,
+          n.layer,
+          n.fanIn,
+          n.fanOut,
+          n.cycleId,
+          n.entryReasons.length > 0 ? 1 : 0,
+          JSON.stringify(n.entryReasons),
+        );
+      }
+      for (const e of graph.edges)
+        insertEdge.run(id, e.source, e.target, e.importCount, e.line, e.typeOnly ? 1 : 0);
+      graph.cycles.forEach((files, index) =>
+        insertCycle.run(id, index + 1, files.length, JSON.stringify(files)),
+      );
+      this.db
+        .prepare(`INSERT INTO architecture (analysis_id, data_json) VALUES (?, ?)`)
+        .run(id, JSON.stringify(graph.architecture));
+    })();
+  }
+
+  /** Replaces the search index rows of an analysis. */
+  saveSearchIndex(id: string, documents: { path: string; content: string }[]): void {
+    const insert = this.db.prepare(
+      `INSERT INTO file_search (path, content, analysis_id) VALUES (?, ?, ?)`,
+    );
+    this.db.transaction(() => {
+      this.db.prepare(`DELETE FROM file_search WHERE analysis_id = ?`).run(id);
+      for (const doc of documents) insert.run(doc.path, doc.content, id);
+    })();
   }
 
   /** Stores the code-analysis results of one analysis in a single transaction. */
@@ -177,8 +254,8 @@ export class AnalysisStore {
       `INSERT INTO symbols (analysis_id, path, name, kind, start_line, end_line, exported, parent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const insertImport = this.db.prepare(
-      `INSERT INTO imports (analysis_id, path, line, specifier, kind, classification, resolved_path, package_name, reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO imports (analysis_id, path, line, specifier, kind, classification, resolved_path, package_name, reason, type_only)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const insertBinding = this.db.prepare(
       `INSERT INTO import_bindings (import_id, analysis_id, path, local_name, imported_name, binding_kind) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -236,6 +313,7 @@ export class AnalysisStore {
             r.resolvedPath,
             r.packageName,
             r.reason,
+            decl.typeOnly ? 1 : 0,
           ).lastInsertRowid;
           for (const b of decl.bindings)
             insertBinding.run(importId, id, path, b.local, b.imported, b.kind);

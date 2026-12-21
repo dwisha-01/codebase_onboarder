@@ -199,4 +199,56 @@ export const migrations: Migration[] = [
       CREATE INDEX run_signals_analysis ON run_signals (analysis_id, kind);
     `,
   },
+  {
+    version: 4,
+    name: 'graph-architecture-search',
+    sql: `
+      -- Type-only imports (TS \`import type\`, Python \`if TYPE_CHECKING:\`) never load at run time.
+      ALTER TABLE imports ADD COLUMN type_only INTEGER NOT NULL DEFAULT 0;
+
+      -- Computed once when the job finishes, so read APIs never recompute them.
+      CREATE TABLE graph_nodes (
+        analysis_id        TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        path               TEXT NOT NULL,
+        language           TEXT,
+        kind               TEXT NOT NULL,
+        directory          TEXT NOT NULL,
+        grp                TEXT NOT NULL,
+        layer              TEXT,
+        fan_in             INTEGER NOT NULL,
+        fan_out            INTEGER NOT NULL,
+        cycle_id           INTEGER,
+        is_entry           INTEGER NOT NULL,
+        entry_reasons_json TEXT NOT NULL,
+        PRIMARY KEY (analysis_id, path)
+      );
+
+      CREATE TABLE graph_edges (
+        analysis_id  TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        source       TEXT NOT NULL,
+        target       TEXT NOT NULL,
+        import_count INTEGER NOT NULL,
+        line         INTEGER NOT NULL,
+        type_only    INTEGER NOT NULL,
+        PRIMARY KEY (analysis_id, source, target)
+      );
+      CREATE INDEX graph_edges_target ON graph_edges (analysis_id, target);
+
+      CREATE TABLE graph_cycles (
+        analysis_id TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        cycle_id    INTEGER NOT NULL,
+        size        INTEGER NOT NULL,
+        files_json  TEXT NOT NULL,
+        PRIMARY KEY (analysis_id, cycle_id)
+      );
+
+      CREATE TABLE architecture (
+        analysis_id TEXT PRIMARY KEY REFERENCES analyses (id) ON DELETE CASCADE,
+        data_json   TEXT NOT NULL
+      );
+
+      -- Path and full text of retained files. The trigram tokenizer gives case-insensitive substring search.
+      CREATE VIRTUAL TABLE file_search USING fts5(path, content, analysis_id UNINDEXED, tokenize = 'trigram');
+    `,
+  },
 ];

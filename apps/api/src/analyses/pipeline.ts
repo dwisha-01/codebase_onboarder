@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AnalysisError, AnalysisStage } from '@onboarder/shared';
 import { analyzeRepository } from '../analysis/analyzer.js';
+import { runGraphingStage } from '../graph/stage.js';
 import type { Config } from '../config.js';
 import type { Logger } from '../logger.js';
 import { detectConfigFiles } from '../ingestion/config-detect.js';
@@ -139,7 +140,19 @@ export async function runAnalysis(
     });
     store.saveCodeAnalysis(id, output);
 
-    // Graphing, chunking and embedding stages are added in later phases.
+    stage = 'graphing';
+    store.setStage(id, 'graphing', STAGE_PROGRESS.graphing);
+    const graph = await runGraphingStage(id, store, {
+      scanFiles: scan.files,
+      output,
+      manifests,
+      configs,
+      readText: (file) => fs.readFile(safeJoin(filesDir, file), 'utf8'),
+      signal,
+    });
+    log.info(graph, 'graph stored');
+
+    // Chunking and embedding stages are added in a later phase.
     store.markReady(id);
     log.info(
       {

@@ -51,6 +51,9 @@ const EnvSchema = z.object({
   BODY_LIMIT_BYTES: positiveInt(64 * 1024),
   RATE_LIMIT_ANALYZE_PER_HOUR: positiveInt(20),
   RATE_LIMIT_ASK_PER_MINUTE: positiveInt(20),
+  FILE_VIEW_MAX_BYTES: positiveInt(1 * MB),
+  GRAPH_MAX_NODES: positiveInt(1500),
+  GRAPH_MAX_EDGES: positiveInt(5000),
 });
 
 export type ModelProviderName = 'transformers' | 'fake';
@@ -94,6 +97,9 @@ export interface Config {
     generationTimeoutMs: number;
     rateLimitAnalyzePerHour: number;
     rateLimitAskPerMinute: number;
+    fileViewMaxBytes: number;
+    graphMaxNodes: number;
+    graphMaxEdges: number;
   };
 }
 
@@ -201,6 +207,9 @@ export function loadConfig(
       generationTimeoutMs: e.GENERATION_TIMEOUT_MS,
       rateLimitAnalyzePerHour: e.RATE_LIMIT_ANALYZE_PER_HOUR,
       rateLimitAskPerMinute: e.RATE_LIMIT_ASK_PER_MINUTE,
+      fileViewMaxBytes: e.FILE_VIEW_MAX_BYTES,
+      graphMaxNodes: e.GRAPH_MAX_NODES,
+      graphMaxEdges: e.GRAPH_MAX_EDGES,
     },
   };
 }
