@@ -5,10 +5,10 @@ saves the results, deletes the clone, and shows an interactive dashboard plus an
 that runs on local models. The analyzed repository's code is **never executed**. Graph and impact results
 are _detected static relationships_, not proven runtime behavior.
 
-> **Status:** Phases 1-5, 7 and 8 of 9 are done. The dashboard shows analysis progress, an overview, a file
-> browser with deep links, dependencies, architecture, text search and **Ask** (evidence-grounded Q&A with local
-> models). Phase 6 (dependency graph, execution flow, module map, impact views and report download) is next; those
-> tabs are visible but disabled.
+> **Status:** Phases 1-8 of 9 are done. The dashboard shows analysis progress, an overview, a file browser with deep
+> links, dependencies, architecture, a dependency graph, execution flow, a module map, change impact, text search, a
+> downloadable Markdown report and **Ask** (evidence-grounded Q&A with local models). Phase 9 (hardening and
+> packaging) is next.
 
 ## Requirements
 
@@ -73,6 +73,10 @@ Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an 
 | GET    | `/api/repositories/:id/dependencies`                    | Declared packages, external imports by package, unknown imports                                                                        |
 | GET    | `/api/repositories/:id/graph`                           | File dependency graph; filters `directory`, `language`, `minFanIn`, `focus`+`depth`; caps `maxNodes`/`maxEdges` with `truncated: true` |
 | GET    | `/api/repositories/:id/impact?path=src/a.ts&maxDepth=3` | Files that import it, with distance and import chain (depth 1-10)                                                                      |
+| GET    | `/api/repositories/:id/flow?entry=src/main.ts&depth=3`  | Static import flow from one file: files by import step, edges marked tree / cross / back (cycle); type-only imports skipped            |
+| GET    | `/api/repositories/:id/modules?level=1&role=app`        | Files grouped by directory level, imports aggregated between modules with counts and the underlying imports                            |
+| GET    | `/api/repositories/:id/symbols?path=src/a.ts`           | Symbols of one file (name, kind, lines, exported, parent)                                                                              |
+| GET    | `/api/repositories/:id/report`                          | Markdown report built from the stored analysis: `{ filename, markdown, generatedAt }`                                                  |
 | GET    | `/api/repositories/:id/architecture`                    | Layers, directory groups, technologies with evidence, entry points                                                                     |
 | GET    | `/api/repositories/:id/endpoints`                       | Detected HTTP endpoints                                                                                                                |
 | GET    | `/api/repositories/:id/search?q=...&mode=all`           | Path search plus FTS5 content search with line numbers (`mode`: all, path, content)                                                    |
@@ -169,7 +173,20 @@ Ollama) behind the `GenerationProvider` interface.
 | `/analysis/:id/dependencies`                   | Internal imports (file:line → file), packages by class, manifests, unknown imports                    |
 | `/analysis/:id/architecture`                   | Directory groups, inferred layers, entry points and technologies, each with evidence files            |
 | `/analysis/:id/search?q=...`                   | Text search over paths and content (FTS5); not semantic search                                        |
+| `/analysis/:id/graph?focus=src/a.ts&depth=2`   | Dependency graph (React Flow): role/directory/language/fan-in filters, focus and depth, details panel |
+| `/analysis/:id/flow`                           | Static import flow from a detected entry point, by import step                                        |
+| `/analysis/:id/modules`                        | Module map: folders with import counts; expand a folder, click an edge to list its imports            |
+| `/analysis/:id/impact?path=src/a.ts&depth=3`   | Files affected by changing a file, by distance, with each import chain                                |
 | `/analysis/:id/ask?c=<conversationId>`         | Ask: streamed answers with numbered citations that open the Files tab at the cited lines              |
+
+**Diagrams.** Every diagram is labelled "Detected static relationships, not runtime behavior" and can be exported as
+JSON (the data shown, format `codebase-onboarder/diagram` version 1), SVG or PNG. SVG and PNG are drawn from the
+laid-out diagram rather than captured from the screen, so they contain the whole diagram (PNG at 2x) in the current
+theme. Layout uses dagre up to 100 files and a faster layered layout above that (import cycles share a column, tall
+columns wrap). Above 120 files only the visible part is rendered, and above 400 files the dependency graph is grouped
+by folder (click a folder to see its files, or choose to show every file). The graph loads the 300 most connected
+app files by default; a note says when more match. Files are keyboard accessible: Tab to a file and press Enter.
+The report button in the analysis header downloads a Markdown report generated on the server.
 
 While an analysis runs, the page shows the stage list and polls `/status` every 2 s (backing off on errors and
 while nothing changes) and stops at `ready` or `failed`; reloading resumes the same screen. When each tab becomes
