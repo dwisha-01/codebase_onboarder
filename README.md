@@ -5,8 +5,8 @@ saves the results, deletes the clone, and shows an interactive dashboard plus an
 that runs on local models. The analyzed repository's code is **never executed**. Graph and impact results
 are _detected static relationships_, not proven runtime behavior.
 
-> **Status:** Phase 3 of 9 (code analysis). Repositories are cloned, scanned and statically analyzed into SQLite;
-> the graph, dashboard and Ask arrive in later phases.
+> **Status:** Phase 4 of 9 (graph and storage). Analyses are cloned, scanned, analyzed and graphed into SQLite and
+> served by read APIs; the dashboard and Ask arrive in later phases.
 
 ## Requirements
 
@@ -53,15 +53,29 @@ Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an 
 
 ## API (so far)
 
-| Method | Path                           | Purpose                                                                                 |
-| ------ | ------------------------------ | --------------------------------------------------------------------------------------- |
-| GET    | `/healthz`                     | Storage, git and model status                                                           |
-| POST   | `/api/repositories/analyze`    | Body `{ "url": "https://github.com/owner/name", "ref"?: "v1" }` -> `202 { analysisId }` |
-| GET    | `/api/repositories/:id/status` | `{ stage, progress, error, attempts, canRetry, updatedAt }`                             |
-| POST   | `/api/repositories/:id/retry`  | Re-runs a failed analysis -> `202`                                                      |
+| Method | Path                                                    | Purpose                                                                                                                                |
+| ------ | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/healthz`                                              | Storage, git and model status                                                                                                          |
+| POST   | `/api/repositories/analyze`                             | Body `{ "url": "https://github.com/owner/name", "ref"?: "v1" }` -> `202 { analysisId }`                                                |
+| GET    | `/api/repositories/:id/status`                          | `{ stage, progress, error, attempts, canRetry, updatedAt }`                                                                            |
+| POST   | `/api/repositories/:id/retry`                           | Re-runs a failed analysis -> `202`                                                                                                     |
+| GET    | `/api/repositories?limit=20`                            | Recent analyses                                                                                                                        |
+| GET    | `/api/repositories/:id/overview`                        | Counts, languages, technologies, entry points, run signals, summary                                                                    |
+| GET    | `/api/repositories/:id/files`                           | File list with parse status, plus omitted files and reasons                                                                            |
+| GET    | `/api/repositories/:id/files/content?path=src/a.ts`     | File text, capped at `FILE_VIEW_MAX_BYTES`, traversal-safe                                                                             |
+| GET    | `/api/repositories/:id/dependencies`                    | Declared packages, external imports by package, unknown imports                                                                        |
+| GET    | `/api/repositories/:id/graph`                           | File dependency graph; filters `directory`, `language`, `minFanIn`, `focus`+`depth`; caps `maxNodes`/`maxEdges` with `truncated: true` |
+| GET    | `/api/repositories/:id/impact?path=src/a.ts&maxDepth=3` | Files that import it, with distance and import chain (depth 1-10)                                                                      |
+| GET    | `/api/repositories/:id/architecture`                    | Layers, directory groups, technologies with evidence, entry points                                                                     |
+| GET    | `/api/repositories/:id/endpoints`                       | Detected HTTP endpoints                                                                                                                |
+| GET    | `/api/repositories/:id/search?q=...&mode=all`           | Path search plus FTS5 content search with line numbers (`mode`: all, path, content)                                                    |
 
-Stages: `queued -> cloning -> scanning -> analyzing -> ready | failed` today; `graphing`, `chunking` and
-`embedding` are added in later phases. Each job shallow-clones into `DATA_DIR/tmp` (deleted when the job ends,
+Stages: `queued -> cloning -> scanning -> analyzing -> graphing -> ready | failed` today; `chunking` and
+`embedding` are added in a later phase. Read endpoints return `409 analysis_not_ready` until the job is `ready`, and
+every response about relationships includes `"note": "Detected static relationships, not runtime behavior."`
+The `graphing` stage stores the file graph (fan-in, fan-out, cycles, entry points), architecture signals and the
+FTS5 search index, so read APIs never recompute them. Type-only imports (TS `import type`, Python
+`if TYPE_CHECKING:`) stay in the graph but are not counted as cycles. Each job shallow-clones into `DATA_DIR/tmp` (deleted when the job ends,
 whatever the outcome), scans with the limits from `.env`, keeps full text of source/doc/config files under
 `DATA_DIR/repos/<analysisId>/files`, and records why every other file was omitted.
 
