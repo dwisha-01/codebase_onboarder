@@ -234,6 +234,8 @@ export const GraphQuerySchema = z.object({
   /** Only files under this directory (forward slashes, no trailing slash needed). */
   directory: z.string().max(1024).optional(),
   language: z.string().max(100).optional(),
+  /** Only files with this role (app, test, example, docs, config, other). */
+  role: FileRoleSchema.optional(),
   minFanIn: z.coerce.number().int().min(0).optional(),
   /** Keep only this file and its neighbours within `depth` import steps (both directions). */
   focus: RepoPathSchema.optional(),
@@ -247,6 +249,7 @@ export const GraphNodeSchema = z.object({
   path: z.string(),
   language: z.string().nullable(),
   kind: FileKindSchema,
+  role: FileRoleSchema,
   directory: z.string(),
   group: z.string(),
   layer: z.string().nullable(),

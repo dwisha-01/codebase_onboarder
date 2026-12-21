@@ -9,6 +9,15 @@ import {
   SemanticSearchQuerySchema,
   SemanticSearchResponseSchema,
 } from './schemas/ask.js';
+import {
+  FileSymbolsQuerySchema,
+  FileSymbolsResponseSchema,
+  FlowQuerySchema,
+  FlowResponseSchema,
+  ModulesQuerySchema,
+  ModulesResponseSchema,
+  ReportResponseSchema,
+} from './schemas/diagrams.js';
 import { HealthResponseSchema } from './schemas/health.js';
 import {
   ArchitectureResponseSchema,
@@ -145,6 +154,33 @@ export const apiContract = {
     params: AnalysisIdParamsSchema,
     query: SearchQuerySchema,
     response: SearchResponseSchema,
+  }),
+  flow: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/flow',
+    params: AnalysisIdParamsSchema,
+    query: FlowQuerySchema,
+    response: FlowResponseSchema,
+  }),
+  modules: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/modules',
+    params: AnalysisIdParamsSchema,
+    query: ModulesQuerySchema,
+    response: ModulesResponseSchema,
+  }),
+  fileSymbols: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/symbols',
+    params: AnalysisIdParamsSchema,
+    query: FileSymbolsQuerySchema,
+    response: FileSymbolsResponseSchema,
+  }),
+  report: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/report',
+    params: AnalysisIdParamsSchema,
+    response: ReportResponseSchema,
   }),
   askIndex: defineEndpoint({
     method: 'GET',
