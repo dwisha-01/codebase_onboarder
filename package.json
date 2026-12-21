@@ -19,6 +19,7 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "spike:embeddings": "pnpm --filter @onboarder/api spike:embeddings",
     "models:download": "pnpm --filter @onboarder/api models:download",
+    "spike:generation": "pnpm --filter @onboarder/api spike:generation",
     "verify:analysis": "pnpm --filter @onboarder/api verify:analysis"
   },
   "devDependencies": {

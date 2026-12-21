@@ -10,6 +10,7 @@
     "test": "cross-env NODE_ENV=test vitest run",
     "spike:embeddings": "tsx scripts/spike-embeddings.ts",
     "models:download": "tsx scripts/download-models.ts",
+    "spike:generation": "tsx scripts/spike-generation.ts",
     "verify:analysis": "tsx scripts/verify-analysis.ts"
   },
   "dependencies": {

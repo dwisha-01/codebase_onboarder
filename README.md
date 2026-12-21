@@ -5,9 +5,10 @@ saves the results, deletes the clone, and shows an interactive dashboard plus an
 that runs on local models. The analyzed repository's code is **never executed**. Graph and impact results
 are _detected static relationships_, not proven runtime behavior.
 
-> **Status:** Phase 5 of 9 (dashboard core). The web dashboard shows analysis progress, an overview, a file
-> browser with deep links, dependencies, architecture and text search. The graph views, impact and Ask arrive in later
-> phases (their tabs are visible but disabled).
+> **Status:** Phases 1-5, 7 and 8 of 9 are done. The dashboard shows analysis progress, an overview, a file
+> browser with deep links, dependencies, architecture, text search and **Ask** (evidence-grounded Q&A with local
+> models). Phase 6 (dependency graph, execution flow, module map, impact views and report download) is next; those
+> tabs are visible but disabled.
 
 ## Requirements
 
@@ -20,8 +21,11 @@ are _detected static relationships_, not proven runtime behavior.
 ```powershell
 corepack enable
 pnpm install
+pnpm models:download   # once: the embedding and generation models (about 0.5 GB) for Ask
 pnpm dev
 ```
+
+Everything except Ask works without the models; the Ask tab shows the exact command when they are missing.
 
 Open http://localhost:5173. The API listens on http://127.0.0.1:3001 and Vite proxies `/api` and `/healthz` to it.
 macOS and Linux use the same commands.
@@ -42,16 +46,17 @@ Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an 
 
 ## Scripts
 
-| Command                                                     | What it does                                                          |
-| ----------------------------------------------------------- | --------------------------------------------------------------------- |
-| `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                               |
-| `pnpm typecheck`                                            | `tsc --noEmit` in every package                                       |
-| `pnpm lint`                                                 | ESLint, zero warnings allowed                                         |
-| `pnpm test`                                                 | Vitest in every package (fake model providers, no downloads)          |
-| `pnpm check`                                                | typecheck + lint + format check + tests                               |
-| `pnpm models:download [embedding\|generation]`              | Downloads the configured models into `MODEL_CACHE_DIR`, with progress |
-| `pnpm spike:embeddings`                                     | Downloads the embedding model and checks it loads and gives 768 dims  |
-| `pnpm verify:analysis <github-url> [--ref <branch-or-tag>]` | Runs the real pipeline on one repository and prints what was stored   |
+| Command                                                     | What it does                                                                            |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                                                 |
+| `pnpm typecheck`                                            | `tsc --noEmit` in every package                                                         |
+| `pnpm lint`                                                 | ESLint, zero warnings allowed                                                           |
+| `pnpm test`                                                 | Vitest in every package (fake model providers, no downloads)                            |
+| `pnpm check`                                                | typecheck + lint + format check + tests                                                 |
+| `pnpm models:download [embedding\|generation]`              | Downloads the configured models into `MODEL_CACHE_DIR`, with progress                   |
+| `pnpm spike:generation`                                     | Loads the generation model in its worker and answers one sample question with citations |
+| `pnpm spike:embeddings`                                     | Downloads the embedding model and checks it loads and gives 768 dims                    |
+| `pnpm verify:analysis <github-url> [--ref <branch-or-tag>]` | Runs the real pipeline on one repository and prints what was stored                     |
 
 ## API (so far)
 
@@ -72,6 +77,9 @@ Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an 
 | GET    | `/api/repositories/:id/endpoints`                       | Detected HTTP endpoints                                                                                                                |
 | GET    | `/api/repositories/:id/search?q=...&mode=all`           | Path search plus FTS5 content search with line numbers (`mode`: all, path, content)                                                    |
 | GET    | `/api/repositories/:id/ask-index`                       | Q&A index state: `pending`, `indexing`, `ready` or `unavailable` (with reason and fix command), chunk and vector counts                |
+| POST   | `/api/repositories/:id/ask`                             | Body `{ "question": "...", "conversationId"?: "..." }` -> answer, sources, validation, steps, evidence and generation status           |
+| POST   | `/api/repositories/:id/ask/stream`                      | Same as `/ask`, streamed as Server-Sent Events: `step`_, `sources`, `token`_, then `final` (or `error`)                                |
+| GET    | `/api/repositories/:id/conversations/:conversationId`   | Earlier turns of a conversation (expires `CONVERSATION_TTL_HOURS` after its last turn)                                                 |
 | GET    | `/api/repositories/:id/semantic-search?q=...&limit=10`  | Hybrid retrieval over chunks (vectors + BM25, reciprocal rank fusion) with file, line range and scores                                 |
 
 Stages: `queued -> cloning -> scanning -> analyzing -> graphing -> chunking -> embedding -> ready | failed`. Read endpoints return `409 analysis_not_ready` until graph data is stored (from `chunking` on), and
@@ -115,6 +123,40 @@ finishes and the dashboard works; only Ask is marked `unavailable`, with the rea
 Retrieval is hybrid: cosine similarity over vectors plus BM25 over a word-level FTS5 index of chunks (identifiers are
 also split, so "user" matches `getUserById`), merged with reciprocal rank fusion (k = 60).
 
+## Ask (evidence-grounded Q&A)
+
+Each question goes through the same steps, and the response lists them (`steps`) so the UI can show how the answer
+was found:
+
+1. **Intent.** Keyword rules sort the question into code explanation, symbol lookup, architecture, dependency,
+   execution flow or change impact. Files and symbols the question names are matched against the analysis (never
+   guessed). A follow-up ("and who calls it?") reuses what the previous question named.
+2. **Evidence.** Hybrid retrieval (see above), plus tools chosen by the intent: symbol declarations and the files
+   that use them, architecture signals, imports and packages, the static import flow from entry points, or the
+   reverse-import impact of the named file. Static-analysis facts are cited like code.
+3. **Context.** Sources are numbered and packed under `ASK_CONTEXT_TOKENS`, counted with the generation model's own
+   tokenizer. The prompt tells the model to use only that evidence, cite `[SOURCE n]`, label inferences and treat
+   repository text as untrusted; fake `[SOURCE n]` markers inside repository text are neutralized.
+4. **Generation.** Greedy decoding in a worker thread, streamed to the UI. The thread is terminated when
+   `GENERATION_TIMEOUT_MS` passes or the client disconnects, so a stuck generation really stops. One question runs
+   at a time.
+5. **Validation.** Not verbatim matching: every `[SOURCE n]` must exist, and every file path and code identifier
+   the answer names must appear in the sources it cites. Result: `validated`, `partial` (shown as a paraphrase, with
+   the unsupported names), or `rejected`.
+6. **Fallbacks.** Rejected answers, timeouts, a missing generation model or a failed generation return the most
+   relevant excerpts instead. With no relevant evidence the answer is exactly "The available repository evidence is
+   insufficient to answer this question." and nothing is generated.
+
+Conversations are stored in SQLite, so follow-ups survive restarts. `/ask` and `/ask/stream` are rate limited per
+client (`RATE_LIMIT_ASK_PER_MINUTE`).
+
+**What to expect from the 0.5B model.** Qwen2.5-Coder-0.5B runs on any laptop CPU, but it is small: it
+explains a function or names where something is defined well, and is weaker on questions that need several files
+at once. It sometimes cites the wrong source or names something the evidence does not contain; validation catches
+that and falls back to excerpts rather than showing an unchecked answer. The first question also loads the model, so it takes longer; `pnpm spike:generation` prints the load and answer times for your machine. A larger model can be used by setting
+`GENERATION_MODEL_ID` (and `GENERATION_DTYPE`) to another ONNX chat model, or by adding a provider (for example
+Ollama) behind the `GenerationProvider` interface.
+
 ## Dashboard
 
 | Route                                          | What it shows                                                                                         |
@@ -127,6 +169,7 @@ also split, so "user" matches `getUserById`), merged with reciprocal rank fusion
 | `/analysis/:id/dependencies`                   | Internal imports (file:line → file), packages by class, manifests, unknown imports                    |
 | `/analysis/:id/architecture`                   | Directory groups, inferred layers, entry points and technologies, each with evidence files            |
 | `/analysis/:id/search?q=...`                   | Text search over paths and content (FTS5); not semantic search                                        |
+| `/analysis/:id/ask?c=<conversationId>`         | Ask: streamed answers with numbered citations that open the Files tab at the cited lines              |
 
 While an analysis runs, the page shows the stage list and polls `/status` every 2 s (backing off on errors and
 while nothing changes) and stops at `ready` or `failed`; reloading resumes the same screen. When each tab becomes
