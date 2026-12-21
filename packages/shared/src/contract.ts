@@ -1,6 +1,11 @@
 import type { z } from 'zod';
 import {
+  AskEventSchema,
   AskIndexStatusSchema,
+  AskRequestSchema,
+  AskResponseSchema,
+  ConversationParamsSchema,
+  ConversationResponseSchema,
   SemanticSearchQuerySchema,
   SemanticSearchResponseSchema,
 } from './schemas/ask.js';
@@ -154,7 +159,34 @@ export const apiContract = {
     query: SemanticSearchQuerySchema,
     response: SemanticSearchResponseSchema,
   }),
+  ask: defineEndpoint({
+    method: 'POST',
+    path: '/api/repositories/:id/ask',
+    params: AnalysisIdParamsSchema,
+    body: AskRequestSchema,
+    response: AskResponseSchema,
+  }),
+  conversation: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/conversations/:conversationId',
+    params: ConversationParamsSchema,
+    response: ConversationResponseSchema,
+  }),
 } as const satisfies Record<string, EndpointDefinition>;
+
+/**
+ * Streaming endpoints (Server-Sent Events). Same request schemas as their JSON twins; every event
+ * is validated against `event` on both sides.
+ */
+export const streamContract = {
+  askStream: {
+    method: 'POST',
+    path: '/api/repositories/:id/ask/stream',
+    params: AnalysisIdParamsSchema,
+    body: AskRequestSchema,
+    event: AskEventSchema,
+  },
+} as const;
 
 export type ApiContract = typeof apiContract;
 export type EndpointName = keyof ApiContract;

@@ -1,5 +1,10 @@
 import type { z } from 'zod';
-import { apiContract, type ApiContract, type EndpointDefinition } from './contract.js';
+import {
+  apiContract,
+  streamContract,
+  type ApiContract,
+  type EndpointDefinition,
+} from './contract.js';
 import { ErrorResponseSchema } from './schemas/common.js';
 
 /** Thrown for non-2xx responses, network failures and responses that do not match the contract. */
@@ -136,4 +141,139 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     client[name] = (input = {}) => call(endpoint, input, resolved);
   }
   return client as unknown as ApiClient;
+}
+
+// --- Server-Sent Events --------------------------------------------------------------------------
+
+export interface SseMessage {
+  event: string;
+  data: string;
+}
+
+/**
+ * Incremental parser for the text/event-stream format: feed it decoded chunks in any split,
+ * get complete messages back. Handles CRLF, multi-line `data:` fields and `:` comment lines.
+ */
+export class SseParser {
+  private buffer = '';
+
+  push(chunk: string): SseMessage[] {
+    this.buffer += chunk.replace(/\r\n?/g, '\n');
+    const messages: SseMessage[] = [];
+    let boundary = this.buffer.indexOf('\n\n');
+    while (boundary !== -1) {
+      const block = this.buffer.slice(0, boundary);
+      this.buffer = this.buffer.slice(boundary + 2);
+      let event = 'message';
+      const data: string[] = [];
+      for (const line of block.split('\n')) {
+        if (line === '' || line.startsWith(':')) continue;
+        const colon = line.indexOf(':');
+        const field = colon === -1 ? line : line.slice(0, colon);
+        const value = colon === -1 ? '' : line.slice(colon + 1).replace(/^ /, '');
+        if (field === 'event') event = value;
+        else if (field === 'data') data.push(value);
+      }
+      if (data.length > 0) messages.push({ event, data: data.join('\n') });
+      boundary = this.buffer.indexOf('\n\n');
+    }
+    return messages;
+  }
+}
+
+type StreamContract = typeof streamContract;
+type StreamEvent<K extends keyof StreamContract> = z.output<StreamContract[K]['event']>;
+
+export type StreamClient = {
+  [K in keyof StreamContract]: (
+    input: EndpointInput<StreamContract[K]> & CallOptions,
+    onEvent: (event: StreamEvent<K>) => void,
+  ) => Promise<void>;
+};
+
+async function stream(
+  endpoint: StreamContract[keyof StreamContract],
+  input: { params?: Record<string, string>; body?: unknown } & CallOptions,
+  onEvent: (event: unknown) => void,
+  options: Required<ApiClientOptions>,
+): Promise<void> {
+  const url = `${options.baseUrl}${buildPath(endpoint.path, input.params)}`;
+  let response: Response;
+  try {
+    response = await options.fetch(url, {
+      method: endpoint.method,
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify(endpoint.body.parse(input.body)),
+      signal: input.signal,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error;
+    throw new ApiError(0, 'network_error', 'Could not reach the API server.', String(error));
+  }
+  if (!response.ok || !response.body) {
+    let json: unknown;
+    try {
+      json = JSON.parse(await response.text());
+    } catch {
+      json = undefined;
+    }
+    const parsed = ErrorResponseSchema.safeParse(json);
+    if (parsed.success) {
+      const { code, message, details } = parsed.data.error;
+      throw new ApiError(response.status, code, message, details);
+    }
+    throw new ApiError(
+      response.status,
+      'http_error',
+      `Request failed with status ${response.status}.`,
+    );
+  }
+
+  const parser = new SseParser();
+  const decoder = new TextDecoder();
+  const reader = response.body.getReader();
+  const emit = (text: string) => {
+    for (const message of parser.push(text)) {
+      let json: unknown;
+      try {
+        json = JSON.parse(message.data);
+      } catch {
+        throw new ApiError(
+          response.status,
+          'invalid_response',
+          'The API sent an event that is not JSON.',
+        );
+      }
+      const event = endpoint.event.safeParse(json);
+      if (!event.success) {
+        throw new ApiError(
+          response.status,
+          'invalid_response',
+          'The API sent an event that does not match the shared schema.',
+          event.error.issues,
+        );
+      }
+      onEvent(event.data);
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    emit(decoder.decode(value, { stream: true }));
+  }
+  emit(decoder.decode() + '\n\n');
+}
+
+/** Typed client for the streaming endpoints, derived from `streamContract`. */
+export function createStreamClient(options: ApiClientOptions = {}): StreamClient {
+  const resolved: Required<ApiClientOptions> = {
+    baseUrl: (options.baseUrl ?? '').replace(/\/+$/, ''),
+    fetch: options.fetch ?? ((...args) => globalThis.fetch(...args)),
+  };
+  const client: Record<string, unknown> = {};
+  for (const [name, endpoint] of Object.entries(streamContract)) {
+    client[name] = (input: object, onEvent: (event: unknown) => void) =>
+      stream(endpoint, input, onEvent, resolved);
+  }
+  return client as StreamClient;
 }
