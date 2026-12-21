@@ -42,15 +42,16 @@ Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an 
 
 ## Scripts
 
-| Command                                                     | What it does                                                         |
-| ----------------------------------------------------------- | -------------------------------------------------------------------- |
-| `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                              |
-| `pnpm typecheck`                                            | `tsc --noEmit` in every package                                      |
-| `pnpm lint`                                                 | ESLint, zero warnings allowed                                        |
-| `pnpm test`                                                 | Vitest in every package (fake model providers, no downloads)         |
-| `pnpm check`                                                | typecheck + lint + format check + tests                              |
-| `pnpm spike:embeddings`                                     | Downloads the embedding model and checks it loads and gives 768 dims |
-| `pnpm verify:analysis <github-url> [--ref <branch-or-tag>]` | Runs the real pipeline on one repository and prints what was stored  |
+| Command                                                     | What it does                                                          |
+| ----------------------------------------------------------- | --------------------------------------------------------------------- |
+| `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                               |
+| `pnpm typecheck`                                            | `tsc --noEmit` in every package                                       |
+| `pnpm lint`                                                 | ESLint, zero warnings allowed                                         |
+| `pnpm test`                                                 | Vitest in every package (fake model providers, no downloads)          |
+| `pnpm check`                                                | typecheck + lint + format check + tests                               |
+| `pnpm models:download [embedding\|generation]`              | Downloads the configured models into `MODEL_CACHE_DIR`, with progress |
+| `pnpm spike:embeddings`                                     | Downloads the embedding model and checks it loads and gives 768 dims  |
+| `pnpm verify:analysis <github-url> [--ref <branch-or-tag>]` | Runs the real pipeline on one repository and prints what was stored   |
 
 ## API (so far)
 
@@ -70,9 +71,10 @@ Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an 
 | GET    | `/api/repositories/:id/architecture`                    | Layers, directory groups, technologies with evidence, entry points                                                                     |
 | GET    | `/api/repositories/:id/endpoints`                       | Detected HTTP endpoints                                                                                                                |
 | GET    | `/api/repositories/:id/search?q=...&mode=all`           | Path search plus FTS5 content search with line numbers (`mode`: all, path, content)                                                    |
+| GET    | `/api/repositories/:id/ask-index`                       | Q&A index state: `pending`, `indexing`, `ready` or `unavailable` (with reason and fix command), chunk and vector counts                |
+| GET    | `/api/repositories/:id/semantic-search?q=...&limit=10`  | Hybrid retrieval over chunks (vectors + BM25, reciprocal rank fusion) with file, line range and scores                                 |
 
-Stages: `queued -> cloning -> scanning -> analyzing -> graphing -> ready | failed` today; `chunking` and
-`embedding` are added in a later phase. Read endpoints return `409 analysis_not_ready` until the job is `ready`, and
+Stages: `queued -> cloning -> scanning -> analyzing -> graphing -> chunking -> embedding -> ready | failed`. Read endpoints return `409 analysis_not_ready` until graph data is stored (from `chunking` on), and
 every response about relationships includes `"note": "Detected static relationships, not runtime behavior."`
 The `graphing` stage stores the file graph (fan-in, fan-out, cycles, entry points), architecture signals and the
 FTS5 search index, so read APIs never recompute them. Type-only imports (TS `import type`, Python
@@ -96,6 +98,22 @@ declaring file and symbol, following aliases and re-exports), `endpoints` (Expre
 FastAPI, Spring, net/http, Gin, chi, Echo) and `run_signals` (scripts, Docker/compose commands, env-example keys,
 README shell commands, runtime versions, ports). Endpoint detection is strict: only route calls on `app`, `router`,
 `server`, `fastify` (or `*Router`) objects, or framework decorators, with a literal path starting with `/`.
+
+## Q&A index (chunks and embeddings)
+
+The `chunking` stage splits every retained file into chunks that keep their file path, line range and type:
+source files at symbol boundaries (a long class is split at its methods), Markdown at headings, YAML/TOML/JSON at
+top-level sections, and anything else into 60-line windows with 10 lines of overlap. Lock files and generated files
+are skipped; at most `MAX_CHUNKS` chunks are kept, application code first.
+
+The `embedding` stage embeds chunks in batches of `EMBEDDING_BATCH_SIZE`. Vectors are cached by
+(embedding model id, sha256 of the embedded text), so analyzing the same code again reuses them and switching
+models never mixes vectors. If the embedding model is not downloaded, or embedding fails, the analysis still
+finishes and the dashboard works; only Ask is marked `unavailable`, with the reason and the fix command. After
+`pnpm models:download`, restarting the API builds the missing indexes automatically.
+
+Retrieval is hybrid: cosine similarity over vectors plus BM25 over a word-level FTS5 index of chunks (identifiers are
+also split, so "user" matches `getUserById`), merged with reciprocal rank fusion (k = 60).
 
 ## Dashboard
 

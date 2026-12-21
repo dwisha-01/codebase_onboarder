@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "cross-env NODE_ENV=test vitest run",
     "spike:embeddings": "tsx scripts/spike-embeddings.ts",
+    "models:download": "tsx scripts/download-models.ts",
     "verify:analysis": "tsx scripts/verify-analysis.ts"
   },
   "dependencies": {
