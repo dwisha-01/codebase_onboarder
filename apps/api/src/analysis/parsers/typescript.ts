@@ -336,6 +336,14 @@ function analyzeSourceFile(sf: ts.SourceFile, checker: ts.TypeChecker): ParsedFi
         line: lineOf(statement),
         kind: clause ? 'static' : 'side_effect',
         bindings,
+        typeOnly:
+          !!clause &&
+          (clause.isTypeOnly ||
+            (!clause.name &&
+              !!named &&
+              ts.isNamedImports(named) &&
+              named.elements.length > 0 &&
+              named.elements.every((element) => element.isTypeOnly))),
       });
       continue;
     }
@@ -375,7 +383,13 @@ function analyzeSourceFile(sf: ts.SourceFile, checker: ts.TypeChecker): ParsedFi
             });
           }
         }
-        result.imports.push({ specifier, line: lineOf(statement), kind: 'reexport', bindings });
+        result.imports.push({
+          specifier,
+          line: lineOf(statement),
+          kind: 'reexport',
+          bindings,
+          typeOnly: statement.isTypeOnly,
+        });
       } else if (clause && ts.isNamedExports(clause)) {
         for (const element of clause.elements) {
           const local = element.propertyName ? element.propertyName.text : element.name.text;

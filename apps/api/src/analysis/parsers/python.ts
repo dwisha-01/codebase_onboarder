@@ -28,6 +28,23 @@ function definitionOf(node: Node): Node | null {
   return null;
 }
 
+/** True when `node` sits in the body of `if TYPE_CHECKING:` / `if typing.TYPE_CHECKING:` (not its else branch). */
+function underTypeChecking(node: Node): boolean {
+  let child: Node = node;
+  let parent = node.parent;
+  while (parent) {
+    if (
+      parent.type === 'if_statement' &&
+      /\bTYPE_CHECKING\b/.test(parent.childForFieldName('condition')?.text ?? '')
+    ) {
+      return parent.childForFieldName('consequence')?.id === child.id;
+    }
+    child = parent;
+    parent = parent.parent;
+  }
+  return false;
+}
+
 export function parsePython(text: string): Promise<ParsedFile> {
   return withTree('python', text, (root) => {
     const result = emptyParsedFile('tree-sitter');
@@ -44,6 +61,7 @@ export function parsePython(text: string): Promise<ParsedFile> {
               line: line(node),
               kind: 'static',
               bindings: [{ local: child.text.split('.')[0]!, imported: '*', kind: 'namespace' }],
+              typeOnly: underTypeChecking(node),
             });
           } else if (child.type === 'aliased_import') {
             const name = child.childForFieldName('name')!.text;
@@ -53,6 +71,7 @@ export function parsePython(text: string): Promise<ParsedFile> {
               line: line(node),
               kind: 'static',
               bindings: [{ local: alias, imported: '*', kind: 'namespace' }],
+              typeOnly: underTypeChecking(node),
             });
           }
         }
@@ -81,6 +100,7 @@ export function parsePython(text: string): Promise<ParsedFile> {
           line: line(node),
           kind: 'static',
           bindings,
+          typeOnly: underTypeChecking(node),
         });
         return false;
       }

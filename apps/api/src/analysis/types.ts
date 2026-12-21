@@ -43,6 +43,8 @@ export interface ImportDecl {
   line: number;
   kind: ImportKind;
   bindings: ImportBinding[];
+  /** Only used for type checking (`import type`, Python `if TYPE_CHECKING:`); never loaded at run time. */
+  typeOnly?: boolean;
 }
 
 /** A use of an imported or top-level declared name, found in the syntax tree (never in strings/comments). */
