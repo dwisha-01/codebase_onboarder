@@ -1,6 +1,8 @@
 import express, { type Express } from 'express';
 import { pinoHttp } from 'pino-http';
+import { AnalysisReadService } from './analyses/read-service.js';
 import type { AnalysisService } from './analyses/service.js';
+import { analysisReadRouter } from './http/analysis-read.js';
 import type { Logger } from './logger.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { healthRouter, type HealthDeps } from './http/health.js';
@@ -20,6 +22,7 @@ export function createApp(deps: AppDeps): Express {
 
   app.use(healthRouter(deps));
   app.use(repositoriesRouter(deps.analyses));
+  app.use(analysisReadRouter(new AnalysisReadService(deps.db, deps.config)));
 
   app.use(notFoundHandler);
   app.use(errorHandler(deps.logger));
