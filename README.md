@@ -5,8 +5,9 @@ saves the results, deletes the clone, and shows an interactive dashboard plus an
 that runs on local models. The analyzed repository's code is **never executed**. Graph and impact results
 are _detected static relationships_, not proven runtime behavior.
 
-> **Status:** Phase 4 of 9 (graph and storage). Analyses are cloned, scanned, analyzed and graphed into SQLite and
-> served by read APIs; the dashboard and Ask arrive in later phases.
+> **Status:** Phase 5 of 9 (dashboard core). The web dashboard shows analysis progress, an overview, a file
+> browser with deep links, dependencies, architecture and text search. The graph views, impact and Ask arrive in later
+> phases (their tabs are visible but disabled).
 
 ## Requirements
 
@@ -95,6 +96,25 @@ declaring file and symbol, following aliases and re-exports), `endpoints` (Expre
 FastAPI, Spring, net/http, Gin, chi, Echo) and `run_signals` (scripts, Docker/compose commands, env-example keys,
 README shell commands, runtime versions, ports). Endpoint detection is strict: only route calls on `app`, `router`,
 `server`, `fastify` (or `*Router`) objects, or framework decorators, with a literal path starting with `/`.
+
+## Dashboard
+
+| Route                                          | What it shows                                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `/`                                            | Analyze form (same URL/ref rules as the server), three examples, recent analyses, system status badge |
+| `/system`                                      | API, storage, git and model status with fix commands                                                  |
+| `/analysis/:id`                                | Redirects to `/analysis/:id/overview`                                                                 |
+| `/analysis/:id/overview`                       | Counts, languages, technologies and entry points with evidence; "App only / All files" toggle         |
+| `/analysis/:id/files?path=src/a.ts&line=12-20` | File tree and viewer; the deep link opens the file and highlights the lines                           |
+| `/analysis/:id/dependencies`                   | Internal imports (file:line → file), packages by class, manifests, unknown imports                    |
+| `/analysis/:id/architecture`                   | Directory groups, inferred layers, entry points and technologies, each with evidence files            |
+| `/analysis/:id/search?q=...`                   | Text search over paths and content (FTS5); not semantic search                                        |
+
+While an analysis runs, the page shows the stage list and polls `/status` every 2 s (backing off on errors and
+while nothing changes) and stops at `ready` or `failed`; reloading resumes the same screen. When each tab becomes
+usable is set in one place: `apps/web/src/lib/tabs.ts` (scan/graph tabs from `chunking`, Ask from `ready`).
+Large files render 1,000 lines at first with a "Show more" button, and syntax highlighting is skipped above
+8,000 lines or 300 KB.
 
 ## Layout
 
