@@ -108,6 +108,105 @@ describe('analysis pipeline', () => {
     expect(ctx.tempEntries()).toEqual([]);
   });
 
+  it('runs static code analysis and stores symbols, imports, references, endpoints and run signals', async () => {
+    const repo = createFixtureRepo({
+      'package.json': JSON.stringify(
+        {
+          name: 'svc',
+          scripts: { start: 'node src/server.js' },
+          dependencies: { express: '^5.0.0' },
+        },
+        null,
+        2,
+      ),
+      'src/b.ts': 'export function foo() {\n  return 1;\n}\n',
+      'src/a.ts': 'import { foo } from "./b";\n\nfoo();\n',
+      'src/c.ts': 'import { foo } from "./b";\n\nexport const unused = true;\n',
+      'src/server.ts':
+        "import express from 'express';\nconst app = express();\napp.get('/health', (req, res) => res.send(req.headers['content-type']));\napp.listen(3000);\n",
+      Dockerfile: 'FROM node:22\nEXPOSE 3000\nCMD ["node", "src/server.js"]\n',
+    });
+    const ctx = createTestContext({ cloneUrlFor: () => repo.url });
+    contexts.push(ctx);
+    const id = ctx.analyses.submit({ url: 'https://github.com/acme/svc' });
+    await ctx.analyses.queue.onIdle();
+    expect(ctx.analyses.status(id)).toMatchObject({ stage: 'ready', progress: 1 });
+
+    const q = <T>(sql: string) => ctx.db.prepare(sql).all(id) as T[];
+    expect(
+      q(
+        'SELECT source_file, source_line, target_file, target_symbol FROM symbol_references WHERE analysis_id = ?',
+      ),
+    ).toEqual([
+      { source_file: 'src/a.ts', source_line: 3, target_file: 'src/b.ts', target_symbol: 'foo' },
+    ]);
+    expect(
+      q(
+        "SELECT path, name, kind, start_line, end_line, exported FROM symbols WHERE analysis_id = ? AND path = 'src/b.ts'",
+      ),
+    ).toEqual([
+      { path: 'src/b.ts', name: 'foo', kind: 'function', start_line: 1, end_line: 3, exported: 1 },
+    ]);
+    expect(
+      q(
+        'SELECT i.path, i.specifier, i.classification, i.resolved_path, b.local_name, b.imported_name, b.binding_kind FROM imports i JOIN import_bindings b ON b.import_id = i.id WHERE i.analysis_id = ? ORDER BY i.path',
+      ),
+    ).toEqual([
+      {
+        path: 'src/a.ts',
+        specifier: './b',
+        classification: 'internal',
+        resolved_path: 'src/b.ts',
+        local_name: 'foo',
+        imported_name: 'foo',
+        binding_kind: 'named',
+      },
+      {
+        path: 'src/c.ts',
+        specifier: './b',
+        classification: 'internal',
+        resolved_path: 'src/b.ts',
+        local_name: 'foo',
+        imported_name: 'foo',
+        binding_kind: 'named',
+      },
+      {
+        path: 'src/server.ts',
+        specifier: 'express',
+        classification: 'third_party',
+        resolved_path: null,
+        local_name: 'express',
+        imported_name: 'default',
+        binding_kind: 'default',
+      },
+    ]);
+    expect(
+      q(
+        "SELECT path, name, line, binding FROM identifier_references WHERE analysis_id = ? AND name = 'foo' ORDER BY path, line",
+      ),
+    ).toEqual([{ path: 'src/a.ts', name: 'foo', line: 3, binding: 'import' }]);
+    expect(q('SELECT path, line, method, route FROM endpoints WHERE analysis_id = ?')).toEqual([
+      { path: 'src/server.ts', line: 3, method: 'GET', route: '/health' },
+    ]);
+    expect(
+      q('SELECT kind, name, value FROM run_signals WHERE analysis_id = ? ORDER BY kind, value'),
+    ).toEqual([
+      { kind: 'docker_base_image', name: null, value: 'node:22' },
+      { kind: 'docker_command', name: 'CMD', value: 'node src/server.js' },
+      { kind: 'port', name: 'EXPOSE', value: '3000' },
+      { kind: 'script', name: 'start', value: 'node src/server.js' },
+    ]);
+    expect(
+      q('SELECT path, parser, status FROM file_analyses WHERE analysis_id = ? ORDER BY path'),
+    ).toEqual([
+      { path: 'src/a.ts', parser: 'typescript', status: 'parsed' },
+      { path: 'src/b.ts', parser: 'typescript', status: 'parsed' },
+      { path: 'src/c.ts', parser: 'typescript', status: 'parsed' },
+      { path: 'src/server.ts', parser: 'typescript', status: 'parsed' },
+    ]);
+    expect(ctx.tempEntries()).toEqual([]);
+  });
+
   it('deletes the temporary clone even when the scan fails', async () => {
     let scannedRoot: string | null = null;
     const ctx = setup({

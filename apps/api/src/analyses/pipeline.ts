@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AnalysisError, AnalysisStage } from '@onboarder/shared';
+import { analyzeRepository } from '../analysis/analyzer.js';
 import type { Config } from '../config.js';
 import type { Logger } from '../logger.js';
 import { detectConfigFiles } from '../ingestion/config-detect.js';
@@ -119,10 +120,34 @@ export async function runAnalysis(
 
     const configs = detectConfigFiles(scan.files.map((file) => file.path));
     store.saveScan(id, commit, scan, manifests, configs);
-    // Code analysis, graphing, chunking and embedding stages are added in later phases.
+
+    // Static code analysis works from the retained text; the clone is already gone.
+    stage = 'analyzing';
+    store.setStage(id, 'analyzing', STAGE_PROGRESS.analyzing);
+    const analyzeSpan = STAGE_PROGRESS.graphing - STAGE_PROGRESS.analyzing;
+    const output = await analyzeRepository({
+      files: scan.files,
+      omittedPaths: scan.omitted.filter((o) => !o.path.endsWith('/')).map((o) => o.path),
+      readText: (file) => fs.readFile(safeJoin(filesDir, file), 'utf8'),
+      manifests,
+      signal,
+      onProgress: (done, total) =>
+        store.setProgress(
+          id,
+          STAGE_PROGRESS.analyzing + analyzeSpan * (total === 0 ? 1 : done / total),
+        ),
+    });
+    store.saveCodeAnalysis(id, output);
+
+    // Graphing, chunking and embedding stages are added in later phases.
     store.markReady(id);
     log.info(
-      { files: scan.stats.filesAnalyzed, omitted: scan.stats.filesOmitted },
+      {
+        files: scan.stats.filesAnalyzed,
+        omitted: scan.stats.filesOmitted,
+        parsed: output.sources.length,
+        symbolReferences: output.symbolReferences.length,
+      },
       'analysis ready',
     );
   } catch (error) {

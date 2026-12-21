@@ -1,5 +1,6 @@
 import type { AnalysisError, AnalysisStage, GitHubRepository } from '@onboarder/shared';
 import type { Db } from '../db/database.js';
+import type { AnalysisOutput } from '../analysis/analyzer.js';
 import type { DetectedConfig } from '../ingestion/config-detect.js';
 import type { ParsedManifest } from '../ingestion/manifests.js';
 import type { ScanResult } from '../ingestion/scanner.js';
@@ -146,9 +147,119 @@ export class AnalysisStore {
   }
 
   deleteScanData(id: string): void {
+    this.deleteCodeAnalysis(id);
     for (const table of ['files', 'omitted_files', 'scan_summaries', 'manifests', 'config_files']) {
       this.db.prepare(`DELETE FROM ${table} WHERE analysis_id = ?`).run(id);
     }
+  }
+
+  deleteCodeAnalysis(id: string): void {
+    // import_bindings rows go with their imports (ON DELETE CASCADE).
+    for (const table of [
+      'file_analyses',
+      'symbols',
+      'imports',
+      'identifier_references',
+      'symbol_references',
+      'endpoints',
+      'run_signals',
+    ]) {
+      this.db.prepare(`DELETE FROM ${table} WHERE analysis_id = ?`).run(id);
+    }
+  }
+
+  /** Stores the code-analysis results of one analysis in a single transaction. */
+  saveCodeAnalysis(id: string, output: AnalysisOutput): void {
+    const insertStatus = this.db.prepare(
+      `INSERT INTO file_analyses (analysis_id, path, language, parser, status, detail, package) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertSymbol = this.db.prepare(
+      `INSERT INTO symbols (analysis_id, path, name, kind, start_line, end_line, exported, parent) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertImport = this.db.prepare(
+      `INSERT INTO imports (analysis_id, path, line, specifier, kind, classification, resolved_path, package_name, reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertBinding = this.db.prepare(
+      `INSERT INTO import_bindings (import_id, analysis_id, path, local_name, imported_name, binding_kind) VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    const insertReference = this.db.prepare(
+      `INSERT INTO identifier_references (analysis_id, path, name, member, line, binding) VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    const insertSymbolReference = this.db.prepare(
+      `INSERT INTO symbol_references (analysis_id, source_file, source_line, local_name, member, target_file, target_symbol, reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertEndpoint = this.db.prepare(
+      `INSERT INTO endpoints (analysis_id, path, line, method, route, framework, handler) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertSignal = this.db.prepare(
+      `INSERT INTO run_signals (analysis_id, kind, name, value, path, line) VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+
+    this.db.transaction(() => {
+      this.deleteCodeAnalysis(id);
+      const packages = new Map(output.sources.map((s) => [s.path, s.parsed.packageName]));
+      for (const f of output.fileStatus) {
+        insertStatus.run(
+          id,
+          f.path,
+          f.language,
+          f.parser,
+          f.status,
+          f.detail,
+          packages.get(f.path) ?? null,
+        );
+      }
+      for (const source of output.sources) {
+        const { path, parsed } = source;
+        for (const s of parsed.symbols)
+          insertSymbol.run(
+            id,
+            path,
+            s.name,
+            s.kind,
+            s.startLine,
+            s.endLine,
+            s.exported ? 1 : 0,
+            s.parent,
+          );
+        for (const decl of source.imports) {
+          const r = decl.resolved;
+          const importId = insertImport.run(
+            id,
+            path,
+            decl.line,
+            decl.specifier,
+            decl.kind,
+            r.classification,
+            r.resolvedPath,
+            r.packageName,
+            r.reason,
+          ).lastInsertRowid;
+          for (const b of decl.bindings)
+            insertBinding.run(importId, id, path, b.local, b.imported, b.kind);
+        }
+        for (const ref of parsed.references)
+          insertReference.run(id, path, ref.name, ref.member, ref.line, ref.binding);
+        for (const e of parsed.endpoints)
+          insertEndpoint.run(id, path, e.line, e.method, e.path, e.framework, e.handler);
+      }
+      for (const r of output.symbolReferences) {
+        insertSymbolReference.run(
+          id,
+          r.sourceFile,
+          r.sourceLine,
+          r.localName,
+          r.member,
+          r.targetFile,
+          r.targetSymbol,
+          r.reason,
+        );
+      }
+      for (const s of output.runSignals)
+        insertSignal.run(id, s.kind, s.name, s.value, s.path, s.line);
+    })();
   }
 
   saveScan(

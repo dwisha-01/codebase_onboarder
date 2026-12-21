@@ -96,4 +96,107 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    version: 3,
+    name: 'code-analysis',
+    sql: `
+      -- How each source file was analyzed (parser used, or why it was skipped).
+      CREATE TABLE file_analyses (
+        analysis_id TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        path        TEXT NOT NULL,
+        language    TEXT,
+        parser      TEXT,
+        status      TEXT NOT NULL,
+        detail      TEXT,
+        package     TEXT,
+        PRIMARY KEY (analysis_id, path)
+      );
+
+      CREATE TABLE symbols (
+        analysis_id TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        path        TEXT NOT NULL,
+        name        TEXT NOT NULL,
+        kind        TEXT NOT NULL,
+        start_line  INTEGER NOT NULL,
+        end_line    INTEGER NOT NULL,
+        exported    INTEGER NOT NULL,
+        parent      TEXT
+      );
+      CREATE INDEX symbols_file ON symbols (analysis_id, path);
+      CREATE INDEX symbols_name ON symbols (analysis_id, name);
+
+      CREATE TABLE imports (
+        id             INTEGER PRIMARY KEY,
+        analysis_id    TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        path           TEXT NOT NULL,
+        line           INTEGER NOT NULL,
+        specifier      TEXT NOT NULL,
+        kind           TEXT NOT NULL,
+        classification TEXT NOT NULL,
+        resolved_path  TEXT,
+        package_name   TEXT,
+        reason         TEXT
+      );
+      CREATE INDEX imports_file ON imports (analysis_id, path);
+      CREATE INDEX imports_target ON imports (analysis_id, resolved_path);
+
+      -- Names each import introduces: default, namespace (*) and aliased named imports.
+      CREATE TABLE import_bindings (
+        import_id     INTEGER NOT NULL REFERENCES imports (id) ON DELETE CASCADE,
+        analysis_id   TEXT NOT NULL,
+        path          TEXT NOT NULL,
+        local_name    TEXT NOT NULL,
+        imported_name TEXT NOT NULL,
+        binding_kind  TEXT NOT NULL
+      );
+      CREATE INDEX import_bindings_file ON import_bindings (analysis_id, path);
+
+      -- Uses of imported or top-level declared names, found in the syntax tree.
+      CREATE TABLE identifier_references (
+        analysis_id TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        path        TEXT NOT NULL,
+        name        TEXT NOT NULL,
+        member      TEXT,
+        line        INTEGER NOT NULL,
+        binding     TEXT NOT NULL
+      );
+      CREATE INDEX identifier_references_file ON identifier_references (analysis_id, path);
+      CREATE INDEX identifier_references_name ON identifier_references (analysis_id, name);
+
+      -- Uses of imported names linked to the file and symbol they resolve to.
+      CREATE TABLE symbol_references (
+        analysis_id   TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        source_file   TEXT NOT NULL,
+        source_line   INTEGER NOT NULL,
+        local_name    TEXT NOT NULL,
+        member        TEXT,
+        target_file   TEXT,
+        target_symbol TEXT,
+        reason        TEXT
+      );
+      CREATE INDEX symbol_references_target ON symbol_references (analysis_id, target_file, target_symbol);
+      CREATE INDEX symbol_references_source ON symbol_references (analysis_id, source_file);
+
+      CREATE TABLE endpoints (
+        analysis_id TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        path        TEXT NOT NULL,
+        line        INTEGER NOT NULL,
+        method      TEXT NOT NULL,
+        route       TEXT NOT NULL,
+        framework   TEXT NOT NULL,
+        handler     TEXT
+      );
+      CREATE INDEX endpoints_analysis ON endpoints (analysis_id);
+
+      CREATE TABLE run_signals (
+        analysis_id TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        kind        TEXT NOT NULL,
+        name        TEXT,
+        value       TEXT,
+        path        TEXT NOT NULL,
+        line        INTEGER
+      );
+      CREATE INDEX run_signals_analysis ON run_signals (analysis_id, kind);
+    `,
+  },
 ];
