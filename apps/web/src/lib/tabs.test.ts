@@ -18,12 +18,7 @@ describe('tab availability rules', () => {
       'impact',
       'ask',
     ]);
-    expect(ANALYSIS_TABS.filter((t) => t.comingSoon).map((t) => t.id)).toEqual([
-      'graph',
-      'flow',
-      'modules',
-      'impact',
-    ]);
+    expect(ANALYSIS_TABS.filter((t) => t.comingSoon)).toEqual([]);
   });
 
   it('scan/graph tabs wait until graph data is stored, then stay available', () => {
@@ -31,15 +26,25 @@ describe('tab availability rules', () => {
       expect(tabAvailability(tab('overview'), stage).state).toBe('waiting');
     }
     for (const stage of ['chunking', 'embedding', 'ready'] as const) {
-      for (const id of ['overview', 'files', 'dependencies', 'architecture', 'search']) {
+      for (const id of [
+        'overview',
+        'files',
+        'dependencies',
+        'architecture',
+        'search',
+        'graph',
+        'flow',
+        'modules',
+        'impact',
+      ]) {
         expect(tabAvailability(tab(id), stage)).toEqual({ state: 'available' });
       }
     }
   });
 
-  it('coming-soon tabs are never available and say so', () => {
+  it('a tab marked coming soon is never available and says so', () => {
     for (const stage of ANALYSIS_STAGES) {
-      expect(tabAvailability(tab('graph'), stage)).toEqual({
+      expect(tabAvailability({ ...tab('graph'), comingSoon: true }, stage)).toEqual({
         state: 'coming_soon',
         reason: 'Coming soon',
       });

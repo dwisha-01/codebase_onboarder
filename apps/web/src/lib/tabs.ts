@@ -32,11 +32,11 @@ export const ANALYSIS_TABS: readonly TabConfig[] = [
   { id: 'files', label: 'Files', availableFrom: GRAPH_DATA_STAGE },
   { id: 'dependencies', label: 'Dependencies', availableFrom: GRAPH_DATA_STAGE },
   { id: 'architecture', label: 'Architecture', availableFrom: GRAPH_DATA_STAGE },
-  { id: 'graph', label: 'Dependency Graph', availableFrom: GRAPH_DATA_STAGE, comingSoon: true },
-  { id: 'flow', label: 'Execution Flow', availableFrom: GRAPH_DATA_STAGE, comingSoon: true },
-  { id: 'modules', label: 'Module Map', availableFrom: GRAPH_DATA_STAGE, comingSoon: true },
+  { id: 'graph', label: 'Dependency Graph', availableFrom: GRAPH_DATA_STAGE },
+  { id: 'flow', label: 'Execution Flow', availableFrom: GRAPH_DATA_STAGE },
+  { id: 'modules', label: 'Module Map', availableFrom: GRAPH_DATA_STAGE },
   { id: 'search', label: 'Search', availableFrom: GRAPH_DATA_STAGE },
-  { id: 'impact', label: 'Impact', availableFrom: GRAPH_DATA_STAGE, comingSoon: true },
+  { id: 'impact', label: 'Impact', availableFrom: GRAPH_DATA_STAGE },
   { id: 'ask', label: 'Ask', availableFrom: EMBEDDINGS_STAGE },
 ];
 

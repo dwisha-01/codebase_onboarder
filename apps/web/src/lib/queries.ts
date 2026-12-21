@@ -1,5 +1,10 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, type AnalysisStatus, type AnalyzeRequest } from '@onboarder/shared';
+import {
+  ApiError,
+  type AnalysisStatus,
+  type AnalyzeRequest,
+  type FileRole,
+} from '@onboarder/shared';
 import { useEffect, useRef } from 'react';
 import { api } from './api';
 import { nextPollDelay } from './polling';
@@ -16,6 +21,14 @@ export const queryKeys = {
   architecture: (id: string) => ['analysis', id, 'architecture'] as const,
   search: (id: string, q: string, mode: string) => ['analysis', id, 'search', mode, q] as const,
   askIndex: (id: string) => ['analysis', id, 'ask-index'] as const,
+  graph: (id: string, query: object) => ['analysis', id, 'graph', query] as const,
+  flow: (id: string, entry: string, depth: number) =>
+    ['analysis', id, 'flow', entry, depth] as const,
+  modules: (id: string, level: number, role: string) =>
+    ['analysis', id, 'modules', level, role] as const,
+  impact: (id: string, path: string, depth: number) =>
+    ['analysis', id, 'impact', path, depth] as const,
+  fileSymbols: (id: string, path: string) => ['analysis', id, 'symbols', path] as const,
   conversation: (id: string, conversationId: string) =>
     ['analysis', id, 'conversation', conversationId] as const,
 };
@@ -170,4 +183,83 @@ export function useConversation(id: string, conversationId: string | null) {
     retry: false,
     staleTime: Infinity,
   });
+}
+
+export interface GraphFilters {
+  directory?: string;
+  language?: string;
+  role?: FileRole;
+  minFanIn?: number;
+  focus?: string;
+  depth?: number;
+  maxNodes?: number;
+}
+
+/** Drops empty filters so equivalent queries share one cache entry. */
+export function graphQuery(filters: GraphFilters) {
+  return Object.fromEntries(
+    Object.entries(filters).filter(([, v]) => v !== undefined && v !== '' && v !== null),
+  ) as GraphFilters;
+}
+
+export function useGraph(id: string, filters: GraphFilters) {
+  const query = graphQuery(filters);
+  return useQuery({
+    queryKey: queryKeys.graph(id, query),
+    queryFn: ({ signal }) => api.graph({ params: { id }, query: { depth: 1, ...query }, signal }),
+    placeholderData: keepPreviousData,
+    ...stable,
+  });
+}
+
+export function useFlow(id: string, entry: string | null, depth: number) {
+  return useQuery({
+    queryKey: queryKeys.flow(id, entry ?? '', depth),
+    queryFn: ({ signal }) =>
+      api.flow({ params: { id }, query: { entry: entry!, depth, maxNodes: 200 }, signal }),
+    enabled: !!entry,
+    placeholderData: keepPreviousData,
+    ...stable,
+  });
+}
+
+export function useModules(id: string, level: number, role: FileRole | 'all') {
+  return useQuery({
+    queryKey: queryKeys.modules(id, level, role),
+    queryFn: ({ signal }) =>
+      api.modules({
+        params: { id },
+        query: { level, maxImportsPerEdge: 100, ...(role === 'all' ? {} : { role }) },
+        signal,
+      }),
+    placeholderData: keepPreviousData,
+    ...stable,
+  });
+}
+
+export function useImpact(id: string, path: string | null, depth: number) {
+  return useQuery({
+    queryKey: queryKeys.impact(id, path ?? '', depth),
+    queryFn: ({ signal }) =>
+      api.impact({ params: { id }, query: { path: path!, maxDepth: depth }, signal }),
+    enabled: !!path,
+    placeholderData: keepPreviousData,
+    ...stable,
+  });
+}
+
+export function useFileSymbols(id: string, path: string | null) {
+  return useQuery({
+    queryKey: queryKeys.fileSymbols(id, path ?? ''),
+    queryFn: ({ signal }) => api.fileSymbols({ params: { id }, query: { path: path! }, signal }),
+    enabled: !!path,
+    ...stable,
+  });
+}
+
+/** "owner/name" of an analysis, for titles and export file names (shares the overview cache). */
+export function useRepoName(id: string): string | null {
+  const overview = useOverview(id, 'app');
+  const a = overview.data?.analysis;
+  return a ? `${a.owner}/${a.name}` : null;
 }

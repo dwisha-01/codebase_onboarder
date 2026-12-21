@@ -12,6 +12,11 @@ import { ANALYSIS_TABS, findTab, tabAvailability, type TabId } from '@/lib/tabs'
 import { cn } from '@/lib/utils';
 import { StageBadge } from '../home';
 import { ArchitectureTab } from './architecture';
+import { FlowTab } from './flow';
+import { GraphTab } from './graph';
+import { ImpactTab } from './impact';
+import { ModulesTab } from './modules';
+import { ReportButton } from './report-button';
 import { AskTab } from './ask';
 import { DependenciesTab } from './dependencies';
 import { FilesTab } from './files';
@@ -26,6 +31,10 @@ const TAB_CONTENT: Partial<Record<TabId, (props: { id: string }) => ReactNode>> 
   architecture: ArchitectureTab,
   search: SearchTab,
   ask: AskTab,
+  graph: GraphTab,
+  flow: FlowTab,
+  modules: ModulesTab,
+  impact: ImpactTab,
 };
 
 function RepoHeader({ id }: { id: string }) {
@@ -56,6 +65,7 @@ function RepoHeader({ id }: { id: string }) {
             <span className="sr-only">(opens in a new tab)</span>
           </a>
           <StageBadge stage={analysis.stage} />
+          <ReportButton id={id} />
         </>
       )}
     </div>
