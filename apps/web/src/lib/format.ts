@@ -46,3 +46,8 @@ export function omissionText(reason: string | null | undefined): string {
   if (!reason) return 'the reason was not recorded';
   return OMISSION_TEXT[reason] ?? reason.replace(/_/g, ' ');
 }
+
+/** "1 file", "2 files", "1,234 files". */
+export function plural(count: number, word: string, pluralWord = `${word}s`): string {
+  return `${formatNumber(count)} ${count === 1 ? word : pluralWord}`;
+}

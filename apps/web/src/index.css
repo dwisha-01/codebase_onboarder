@@ -171,3 +171,17 @@
 .hl .hljs-strong {
   font-weight: 600;
 }
+
+/* Diagrams: far zoomed out, node text is unreadable; skip painting it (see DiagramCanvas). */
+.diagram-canvas[data-zoom='far'] .diagram-text,
+.diagram-canvas[data-zoom='far'] .react-flow__edge-text,
+.diagram-canvas[data-zoom='far'] .react-flow__edge-textbg {
+  visibility: hidden;
+}
+.diagram-canvas[data-zoom='far'] .react-flow__edge-path {
+  marker-end: none;
+  stroke-dasharray: none;
+}
+.diagram-canvas[data-zoom='far'] .react-flow__node > div {
+  box-shadow: none;
+}
