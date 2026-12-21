@@ -1,4 +1,9 @@
 import type { z } from 'zod';
+import {
+  AskIndexStatusSchema,
+  SemanticSearchQuerySchema,
+  SemanticSearchResponseSchema,
+} from './schemas/ask.js';
 import { HealthResponseSchema } from './schemas/health.js';
 import {
   ArchitectureResponseSchema,
@@ -135,6 +140,19 @@ export const apiContract = {
     params: AnalysisIdParamsSchema,
     query: SearchQuerySchema,
     response: SearchResponseSchema,
+  }),
+  askIndex: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/ask-index',
+    params: AnalysisIdParamsSchema,
+    response: AskIndexStatusSchema,
+  }),
+  semanticSearch: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/semantic-search',
+    params: AnalysisIdParamsSchema,
+    query: SemanticSearchQuerySchema,
+    response: SemanticSearchResponseSchema,
   }),
 } as const satisfies Record<string, EndpointDefinition>;
 
