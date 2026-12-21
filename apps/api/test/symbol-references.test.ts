@@ -98,6 +98,29 @@ describe('symbol references (TypeScript)', () => {
     ]);
   });
 
+  it('treats properties assigned on the module.exports object as exported symbols', async () => {
+    const output = await analyzeFixture({
+      'lib/application.js':
+        'var app = exports = module.exports = {};\napp.listen = function listen() {};\napp.settings = {};\n',
+      'lib/response.js':
+        'var res = Object.create(null);\nmodule.exports = res;\nres.json = function json() {};\nvar other = {};\nother.hidden = 1;\n',
+      'main.js':
+        "var app = require('./lib/application');\nvar res = require('./lib/response');\napp.listen(); res.json(); app.settings;\n",
+    });
+    const exported = (path: string) =>
+      output.sources
+        .find((s) => s.path === path)!
+        .parsed.symbols.filter((s) => s.exported)
+        .map((s) => s.name);
+    expect(exported('lib/application.js')).toEqual(['listen', 'settings']);
+    expect(exported('lib/response.js')).toEqual(['json']);
+    expect(output.symbolReferences.map((r) => [r.member, r.targetFile, r.targetSymbol])).toEqual([
+      ['listen', 'lib/application.js', 'listen'],
+      ['settings', 'lib/application.js', 'settings'],
+      ['json', 'lib/response.js', 'json'],
+    ]);
+  });
+
   it('records unresolved targets with a reason instead of dropping them', async () => {
     const output = await analyzeFixture({
       'b.ts': 'export const real = 1;\n',

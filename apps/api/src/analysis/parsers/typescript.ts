@@ -142,6 +142,49 @@ function analyzeSourceFile(sf: ts.SourceFile, checker: ts.TypeChecker): ParsedFi
   const handledRequires = new Set<ts.Node>();
 
   /**
+   * Identifiers that are the module.exports object: `module.exports = res`, `var app = exports = module.exports = {}`.
+   * Properties assigned on them at the top level (`res.json = ...`) are exported symbols.
+   */
+  const exportObjects = new Set<string>();
+  {
+    const chainHasModuleExports = (expression: ts.Expression): ts.Expression | null => {
+      let value = expression;
+      let found = false;
+      while (
+        ts.isBinaryExpression(value) &&
+        value.operatorToken.kind === ts.SyntaxKind.EqualsToken
+      ) {
+        const target = value.left;
+        if (
+          ts.isPropertyAccessExpression(target) &&
+          ts.isIdentifier(target.expression) &&
+          target.expression.text === 'module' &&
+          target.name.text === 'exports'
+        )
+          found = true;
+        value = value.right;
+      }
+      return found ? value : null;
+    };
+    for (const statement of sf.statements) {
+      if (ts.isExpressionStatement(statement)) {
+        const value = chainHasModuleExports(statement.expression);
+        if (value && ts.isIdentifier(value)) exportObjects.add(value.text);
+      } else if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) {
+          if (
+            ts.isIdentifier(declaration.name) &&
+            declaration.initializer &&
+            chainHasModuleExports(declaration.initializer)
+          ) {
+            exportObjects.add(declaration.name.text);
+          }
+        }
+      }
+    }
+  }
+
+  /**
    * CommonJS exports: `module.exports = X`, `exports = module.exports = X`, `module.exports = { a, b: c }`,
    * `module.exports = require('./x')`, and `exports.name = ...` / `module.exports.name = ...`.
    */
@@ -157,6 +200,23 @@ function analyzeSourceFile(sf: ts.SourceFile, checker: ts.TypeChecker): ParsedFi
       ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken;
 
     if (!isAssignment(statement.expression)) return;
+    // `app.listen = function () {}` where `app` is the module.exports object.
+    const left = statement.expression.left;
+    if (
+      ts.isPropertyAccessExpression(left) &&
+      ts.isIdentifier(left.expression) &&
+      exportObjects.has(left.expression.text)
+    ) {
+      const assigned = statement.expression.right;
+      const isFunction = ts.isFunctionExpression(assigned) || ts.isArrowFunction(assigned);
+      addSymbol(
+        left.name.text,
+        isFunction ? 'function' : ts.isClassExpression(assigned) ? 'class' : 'variable',
+        statement,
+        true,
+      );
+      return;
+    }
     const targets: ts.Expression[] = [statement.expression.left];
     let value: ts.Expression = statement.expression.right;
     while (isAssignment(value)) {
