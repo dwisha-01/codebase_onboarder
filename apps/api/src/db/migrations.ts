@@ -300,4 +300,28 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    version: 6,
+    name: 'conversations',
+    sql: `
+      -- Ask conversation memory; expires_at slides forward on every turn (CONVERSATION_TTL_HOURS).
+      CREATE TABLE conversations (
+        id          TEXT PRIMARY KEY,
+        analysis_id TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL,
+        expires_at  TEXT NOT NULL
+      );
+      CREATE INDEX conversations_expiry ON conversations (expires_at);
+
+      CREATE TABLE conversation_turns (
+        conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+        seq             INTEGER NOT NULL,
+        question        TEXT NOT NULL,
+        response_json   TEXT NOT NULL,
+        created_at      TEXT NOT NULL,
+        PRIMARY KEY (conversation_id, seq)
+      );
+    `,
+  },
 ];

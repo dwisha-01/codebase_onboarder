@@ -1,5 +1,6 @@
 import fs from 'node:fs';
-import type { GitStatus } from '@onboarder/shared';
+import type { GitStatus, ModelStatus } from '@onboarder/shared';
+import { FakeGenerationProvider, type GenerationProvider } from '../../src/providers/generation.js';
 import { AnalysisService } from '../../src/analyses/service.js';
 import { AnalysisStore } from '../../src/analyses/store.js';
 import type { PipelineDeps } from '../../src/analyses/pipeline.js';
@@ -17,6 +18,8 @@ export interface TestContextOptions {
   cloneUrlFor?: PipelineDeps['cloneUrlFor'];
   embedding?: PipelineDeps['embedding'];
   embeddingStatus?: PipelineDeps['embeddingStatus'];
+  generation?: GenerationProvider;
+  generationStatus?: () => ModelStatus;
 }
 
 /** A fully wired app on a temp DATA_DIR and an in-memory database, with fake model providers. */
@@ -55,6 +58,8 @@ export function createTestContext(options: TestContextOptions = {}) {
     analyses,
     version: '0.1.0',
     startedAt: 1_000,
+    generation: options.generation ?? new FakeGenerationProvider(),
+    generationStatus: options.generationStatus,
     now: () => 6_000,
   });
 

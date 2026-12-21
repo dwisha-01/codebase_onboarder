@@ -56,6 +56,10 @@ const EnvSchema = z.object({
   GRAPH_MAX_EDGES: positiveInt(5000),
   MAX_CHUNKS: positiveInt(20_000),
   EMBEDDING_BATCH_SIZE: positiveInt(16),
+  ASK_TOP_K: positiveInt(8),
+  ASK_CONTEXT_TOKENS: positiveInt(2400),
+  ASK_MAX_NEW_TOKENS: positiveInt(384),
+  ASK_MIN_SIMILARITY: z.coerce.number().min(-1).max(1).default(0.3),
 });
 
 export type ModelProviderName = 'transformers' | 'fake';
@@ -105,6 +109,13 @@ export interface Config {
     /** Chunks kept per analysis for Ask (application code first). */
     maxChunks: number;
     embeddingBatchSize: number;
+    /** Chunks retrieved per question. */
+    askTopK: number;
+    /** Evidence budget in generation-model tokens. */
+    askContextTokens: number;
+    askMaxNewTokens: number;
+    /** Cosine similarity below which a chunk without keyword matches counts as unrelated. */
+    askMinSimilarity: number;
   };
 }
 
@@ -217,6 +228,10 @@ export function loadConfig(
       graphMaxEdges: e.GRAPH_MAX_EDGES,
       maxChunks: e.MAX_CHUNKS,
       embeddingBatchSize: e.EMBEDDING_BATCH_SIZE,
+      askTopK: e.ASK_TOP_K,
+      askContextTokens: e.ASK_CONTEXT_TOKENS,
+      askMaxNewTokens: e.ASK_MAX_NEW_TOKENS,
+      askMinSimilarity: e.ASK_MIN_SIMILARITY,
     },
   };
 }

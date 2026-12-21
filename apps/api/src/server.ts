@@ -6,6 +6,7 @@ import { ConfigError, loadConfig, loadDotEnvFile } from './config.js';
 import { hasFts5, openDatabase } from './db/database.js';
 import { createLogger } from './logger.js';
 import { modelStatus } from './models/model-files.js';
+import { createGenerationProvider } from './providers/index.js';
 import { checkGit } from './system/git.js';
 import packageJson from '../package.json' with { type: 'json' };
 
@@ -76,7 +77,9 @@ async function main(): Promise<void> {
     logger.info(recovered, 'recovered unfinished analyses');
   }
 
+  const generation = createGenerationProvider(config);
   const app = createApp({
+    generation,
     config,
     db,
     fts5,
@@ -93,7 +96,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
     server.close(() => {
-      void analyses.shutdown().finally(() => {
+      void Promise.all([analyses.shutdown(), generation.dispose?.()]).finally(() => {
         db.close();
         process.exit(0);
       });

@@ -3,7 +3,12 @@ import { pinoHttp } from 'pino-http';
 import { AnalysisReadService } from './analyses/read-service.js';
 import type { AnalysisService } from './analyses/service.js';
 import { analysisReadRouter } from './http/analysis-read.js';
+import { AskService } from './ask/ask-service.js';
+import { askRouter } from './http/ask.js';
 import { askIndexRouter } from './http/ask-index.js';
+import type { GenerationProvider } from './providers/generation.js';
+import { createGenerationProvider, currentModelStatus } from './providers/index.js';
+import type { ModelStatus } from '@onboarder/shared';
 import type { Logger } from './logger.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { healthRouter, type HealthDeps } from './http/health.js';
@@ -12,6 +17,9 @@ import { repositoriesRouter } from './http/repositories.js';
 export interface AppDeps extends HealthDeps {
   logger: Logger;
   analyses: AnalysisService;
+  /** Defaults to the configured provider; tests inject a fake. */
+  generation?: GenerationProvider;
+  generationStatus?: () => ModelStatus;
 }
 
 /** Builds the Express app from explicit dependencies so tests can inject fakes. */
@@ -23,8 +31,22 @@ export function createApp(deps: AppDeps): Express {
 
   app.use(healthRouter(deps));
   app.use(repositoriesRouter(deps.analyses));
-  app.use(analysisReadRouter(new AnalysisReadService(deps.db, deps.config)));
+  const read = new AnalysisReadService(deps.db, deps.config);
+  app.use(analysisReadRouter(read));
   app.use(askIndexRouter(deps.analyses));
+  const ask = new AskService({
+    db: deps.db,
+    config: deps.config,
+    logger: deps.logger,
+    analyses: deps.analyses,
+    read,
+    generation: deps.generation ?? createGenerationProvider(deps.config),
+    generationStatus:
+      deps.generationStatus ?? (() => currentModelStatus(deps.config, 'generation')),
+  });
+  app.use(
+    askRouter(ask, { askPerMinute: deps.config.limits.rateLimitAskPerMinute, logger: deps.logger }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler(deps.logger));
