@@ -41,14 +41,15 @@ Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an 
 
 ## Scripts
 
-| Command                 | What it does                                                         |
-| ----------------------- | -------------------------------------------------------------------- |
-| `pnpm dev`              | API (tsx watch) and web (Vite) together                              |
-| `pnpm typecheck`        | `tsc --noEmit` in every package                                      |
-| `pnpm lint`             | ESLint, zero warnings allowed                                        |
-| `pnpm test`             | Vitest in every package (fake model providers, no downloads)         |
-| `pnpm check`            | typecheck + lint + format check + tests                              |
-| `pnpm spike:embeddings` | Downloads the embedding model and checks it loads and gives 768 dims |
+| Command                                                     | What it does                                                         |
+| ----------------------------------------------------------- | -------------------------------------------------------------------- |
+| `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                              |
+| `pnpm typecheck`                                            | `tsc --noEmit` in every package                                      |
+| `pnpm lint`                                                 | ESLint, zero warnings allowed                                        |
+| `pnpm test`                                                 | Vitest in every package (fake model providers, no downloads)         |
+| `pnpm check`                                                | typecheck + lint + format check + tests                              |
+| `pnpm spike:embeddings`                                     | Downloads the embedding model and checks it loads and gives 768 dims |
+| `pnpm verify:analysis <github-url> [--ref <branch-or-tag>]` | Runs the real pipeline on one repository and prints what was stored  |
 
 ## API (so far)
 

@@ -8,7 +8,8 @@
     "start": "cross-env NODE_ENV=production tsx src/server.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "cross-env NODE_ENV=test vitest run",
-    "spike:embeddings": "tsx scripts/spike-embeddings.ts"
+    "spike:embeddings": "tsx scripts/spike-embeddings.ts",
+    "verify:analysis": "tsx scripts/verify-analysis.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.2",

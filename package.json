@@ -17,7 +17,8 @@
     "format:check": "prettier --check .",
     "test": "pnpm -r test",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
-    "spike:embeddings": "pnpm --filter @onboarder/api spike:embeddings"
+    "spike:embeddings": "pnpm --filter @onboarder/api spike:embeddings",
+    "verify:analysis": "pnpm --filter @onboarder/api verify:analysis"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
