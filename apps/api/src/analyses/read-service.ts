@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+  graphDataAvailable,
+  roleOf,
   STATIC_RELATIONSHIPS_NOTE,
   type AnalysisStage,
   type AnalysisSummary,
@@ -50,6 +52,7 @@ interface NodeRow {
 }
 
 const UNKNOWN_LIST_LIMIT = 200;
+const INTERNAL_IMPORTS_LIMIT = 5000;
 
 const toSummary = (row: AnalysisRow): AnalysisSummary => ({
   analysisId: row.id,
@@ -79,11 +82,14 @@ export class AnalysisReadService {
       .get(id) as AnalysisRow | undefined;
   }
 
-  /** 404 for unknown ids; 409 while the job is still running or after it failed. */
+  /**
+   * 404 for unknown ids; 409 until scan, code-analysis and graph results are stored (from the
+   * `chunking` stage on), and for failed analyses.
+   */
   private requireReady(id: string): AnalysisRow {
     const row = this.analysisRow(id);
     if (!row) throw new HttpError(404, 'analysis_not_found', 'No analysis with this id.');
-    if (row.stage !== 'ready') {
+    if (!graphDataAvailable(row.stage)) {
       throw new HttpError(
         409,
         'analysis_not_ready',
@@ -113,52 +119,108 @@ export class AnalysisReadService {
       : { layers: [], groups: [], technologies: [], entryPoints: [] };
   }
 
-  overview(id: string): OverviewResponse {
-    const row = this.requireReady(id);
-    const count = (sql: string) => (this.db.prepare(sql).get(id) as { n: number }).n;
-    const architecture = this.architectureData(id);
-    const languages = this.db
-      .prepare(
-        `SELECT language, COUNT(*) AS files, SUM(line_count) AS lines FROM files
-          WHERE analysis_id = ? AND language IS NOT NULL AND kind = 'source'
-          GROUP BY language ORDER BY lines DESC, language`,
-      )
-      .all(id) as { language: string; files: number; lines: number }[];
-    const stats = this.db
-      .prepare('SELECT stats_json FROM scan_summaries WHERE analysis_id = ?')
-      .get(id) as { stats_json: string } | undefined;
-    const scanStats = stats
-      ? (JSON.parse(stats.stats_json) as {
-          truncatedBy: string | null;
-          omittedByReason: Record<string, number>;
-        })
-      : null;
+  /** Per-file counts from `sql` (which must select `path` and `n` for one analysis). */
+  private perPath(sql: string, id: string): Map<string, number> {
+    const rows = this.db.prepare(sql).all(id) as { path: string; n: number }[];
+    return new Map(rows.map((r) => [r.path, r.n]));
+  }
 
+  /**
+   * Repository overview. With scope "app" (the default) the counts, languages and summary only cover
+   * application source files (role "app": no tests, examples, docs or config); "all" covers every file.
+   */
+  overview(id: string, scope: 'app' | 'all' = 'app'): OverviewResponse {
+    const row = this.requireReady(id);
+    const architecture = this.architectureData(id);
+    const allFiles = (
+      this.db
+        .prepare('SELECT path, kind, language, line_count FROM files WHERE analysis_id = ?')
+        .all(id) as { path: string; kind: FileKind; language: string | null; line_count: number }[]
+    ).map((f) => ({ ...f, role: roleOf(f.path, f.kind) }));
+    const inScope = scope === 'app' ? allFiles.filter((f) => f.role === 'app') : allFiles;
+    const scopePaths = new Set(inScope.map((f) => f.path));
+    const sum = (byPath: Map<string, number>) => {
+      let total = 0;
+      for (const [p, n] of byPath) if (scopePaths.has(p)) total += n;
+      return total;
+    };
+
+    const symbols = this.perPath(
+      'SELECT path, COUNT(*) AS n FROM symbols WHERE analysis_id = ? GROUP BY path',
+      id,
+    );
+    const exported = this.perPath(
+      'SELECT path, COUNT(*) AS n FROM symbols WHERE analysis_id = ? AND exported = 1 GROUP BY path',
+      id,
+    );
+    const endpoints = this.perPath(
+      'SELECT path, COUNT(*) AS n FROM endpoints WHERE analysis_id = ? GROUP BY path',
+      id,
+    );
+    const importsBy = (classification: string) =>
+      this.perPath(
+        `SELECT path, COUNT(*) AS n FROM imports WHERE analysis_id = ? AND classification = '${classification}' GROUP BY path`,
+        id,
+      );
+    const internalImports = sum(importsBy('internal'));
+    const thirdPartyImports = sum(importsBy('third_party'));
+    const standardLibraryImports = sum(importsBy('standard_library'));
+    const unknownImports = sum(importsBy('unknown'));
+    const edges = this.db
+      .prepare('SELECT source, target FROM graph_edges WHERE analysis_id = ?')
+      .all(id) as { source: string; target: string }[];
+    const cycles = (
+      this.db.prepare('SELECT files_json FROM graph_cycles WHERE analysis_id = ?').all(id) as {
+        files_json: string;
+      }[]
+    ).map((c) => JSON.parse(c.files_json) as string[]);
+
+    const languageMap = new Map<string, { files: number; lines: number }>();
+    for (const f of inScope) {
+      if (f.kind !== 'source' || !f.language) continue;
+      const entry = languageMap.get(f.language) ?? { files: 0, lines: 0 };
+      entry.files++;
+      entry.lines += f.line_count;
+      languageMap.set(f.language, entry);
+    }
+    const languages = [...languageMap.entries()]
+      .map(([language, v]) => ({ language, ...v }))
+      .sort((a, b) => b.lines - a.lines || (a.language < b.language ? -1 : 1));
+
+    const sourceInScope = inScope.filter((f) => f.kind === 'source');
+    const entryPoints = architecture.entryPoints.filter(
+      (e) => scope === 'all' || scopePaths.has(e.path),
+    );
     const counts = {
-      files: count('SELECT COUNT(*) AS n FROM files WHERE analysis_id = ?'),
-      sourceFiles: count(
-        "SELECT COUNT(*) AS n FROM files WHERE analysis_id = ? AND kind = 'source'",
-      ),
-      omittedFiles: count(
-        "SELECT COUNT(*) AS n FROM omitted_files WHERE analysis_id = ? AND reason <> 'ignored_directory'",
-      ),
-      lines: count(
-        "SELECT COALESCE(SUM(line_count), 0) AS n FROM files WHERE analysis_id = ? AND kind = 'source'",
-      ),
-      symbols: count('SELECT COUNT(*) AS n FROM symbols WHERE analysis_id = ?'),
-      exportedSymbols: count(
-        'SELECT COUNT(*) AS n FROM symbols WHERE analysis_id = ? AND exported = 1',
-      ),
-      endpoints: count('SELECT COUNT(*) AS n FROM endpoints WHERE analysis_id = ?'),
-      imports: count('SELECT COUNT(*) AS n FROM imports WHERE analysis_id = ?'),
-      internalEdges: count('SELECT COUNT(*) AS n FROM graph_edges WHERE analysis_id = ?'),
-      cycles: count('SELECT COUNT(*) AS n FROM graph_cycles WHERE analysis_id = ?'),
-      entryPoints: architecture.entryPoints.length,
+      files: inScope.length,
+      sourceFiles: sourceInScope.length,
+      omittedFiles: (
+        this.db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM omitted_files WHERE analysis_id = ? AND reason <> 'ignored_directory'",
+          )
+          .get(id) as { n: number }
+      ).n,
+      lines: sourceInScope.reduce((total, f) => total + f.line_count, 0),
+      symbols: sum(symbols),
+      exportedSymbols: sum(exported),
+      endpoints: sum(endpoints),
+      imports: internalImports + thirdPartyImports + standardLibraryImports + unknownImports,
+      internalImports,
+      thirdPartyImports,
+      standardLibraryImports,
+      unknownImports,
+      internalEdges: edges.filter((e) => scopePaths.has(e.source) && scopePaths.has(e.target))
+        .length,
+      cycles: cycles.filter((files) => files.some((f) => scopePaths.has(f))).length,
+      entryPoints: entryPoints.length,
     };
 
     const primary = languages[0]?.language;
+    const scopeNote =
+      scope === 'app' ? ' of application code; tests, examples, docs and config excluded' : '';
     const summaryParts = [
-      `${row.owner}/${row.name} is ${primary ? `mainly ${primary}` : 'a repository'} with ${counts.sourceFiles} source files (${counts.lines.toLocaleString('en-US')} lines)${languages.length > 1 ? ` in ${languages.length} languages` : ''}.`,
+      `${row.owner}/${row.name} is ${primary ? `mainly ${primary}` : 'a repository'} with ${counts.sourceFiles} source files (${counts.lines.toLocaleString('en-US')} lines${scopeNote})${languages.length > 1 ? ` in ${languages.length} languages` : ''}.`,
     ];
     if (architecture.technologies.length > 0) {
       summaryParts.push(
@@ -171,28 +233,46 @@ export class AnalysisReadService {
     summaryParts.push(
       `Static analysis found ${counts.symbols} symbols, ${counts.internalEdges} internal import relationships${counts.cycles > 0 ? ` (${counts.cycles} circular group${counts.cycles === 1 ? '' : 's'})` : ''} and ${counts.endpoints} HTTP endpoint${counts.endpoints === 1 ? '' : 's'}.`,
     );
-    if (architecture.entryPoints.length > 0) {
+    if (entryPoints.length > 0)
       summaryParts.push(
-        `Likely entry points: ${architecture.entryPoints
+        `Likely entry points: ${entryPoints
           .slice(0, 3)
           .map((e) => e.path)
           .join(', ')}.`,
       );
-    }
+
+    const kindCounts = new Map<FileKind, number>();
+    for (const f of inScope) kindCounts.set(f.kind, (kindCounts.get(f.kind) ?? 0) + 1);
+    const roleCounts = new Map<string, number>();
+    for (const f of allFiles) roleCounts.set(f.role, (roleCounts.get(f.role) ?? 0) + 1);
+    const stats = this.db
+      .prepare('SELECT stats_json FROM scan_summaries WHERE analysis_id = ?')
+      .get(id) as { stats_json: string } | undefined;
+    const scanStats = stats
+      ? (JSON.parse(stats.stats_json) as {
+          truncatedBy: string | null;
+          omittedByReason: Record<string, number>;
+        })
+      : null;
 
     return {
       note: STATIC_RELATIONSHIPS_NOTE,
       analysis: toSummary(row),
+      scope,
       summary: summaryParts.join(' '),
       counts,
-      filesByKind: this.db
-        .prepare(
-          'SELECT kind, COUNT(*) AS count FROM files WHERE analysis_id = ? GROUP BY kind ORDER BY count DESC, kind',
-        )
-        .all(id) as { kind: FileKind; count: number }[],
+      filesByKind: [...kindCounts.entries()]
+        .map(([kind, count]) => ({ kind, count }))
+        .sort((a, b) => b.count - a.count || (a.kind < b.kind ? -1 : 1)),
+      filesByRole: [...roleCounts.entries()]
+        .map(([role, count]) => ({
+          role: role as OverviewResponse['filesByRole'][number]['role'],
+          count,
+        }))
+        .sort((a, b) => b.count - a.count || (a.role < b.role ? -1 : 1)),
       languages,
       technologies: architecture.technologies,
-      entryPoints: architecture.entryPoints,
+      entryPoints,
       runSignals: this.db
         .prepare(
           'SELECT kind, name, value, path, line FROM run_signals WHERE analysis_id = ? ORDER BY kind, path, line',
@@ -229,6 +309,7 @@ export class AnalysisReadService {
         path: f.path,
         language: f.language,
         kind: f.kind,
+        role: roleOf(f.path, f.kind),
         sizeBytes: f.size_bytes,
         lineCount: f.line_count,
         textRetained: f.text_retained === 1,
@@ -381,6 +462,19 @@ export class AnalysisReadService {
         n: number;
       }
     ).n;
+    const internalImports = this.db
+      .prepare(
+        `SELECT path, line, specifier, resolved_path AS target, type_only AS typeOnly FROM imports
+          WHERE analysis_id = ? AND classification = 'internal' AND resolved_path IS NOT NULL
+          ORDER BY path, line LIMIT ?`,
+      )
+      .all(id, INTERNAL_IMPORTS_LIMIT + 1) as {
+      path: string;
+      line: number;
+      specifier: string;
+      target: string;
+      typeOnly: number;
+    }[];
 
     return {
       note: STATIC_RELATIONSHIPS_NOTE,
@@ -404,6 +498,10 @@ export class AnalysisReadService {
         sampleFiles: e.files.split(',').sort().slice(0, 3),
       })),
       internal: { imports: internal.imports, edges, filesWithImports: internal.files },
+      internalImports: internalImports
+        .slice(0, INTERNAL_IMPORTS_LIMIT)
+        .map((i) => ({ ...i, typeOnly: i.typeOnly === 1 })),
+      internalImportsTruncated: internalImports.length > INTERNAL_IMPORTS_LIMIT,
       unknown: unknown.slice(0, UNKNOWN_LIST_LIMIT),
       unknownTruncated: unknown.length > UNKNOWN_LIST_LIMIT,
     };
@@ -622,14 +720,16 @@ export class AnalysisReadService {
   ): SearchResponse {
     this.requireReady(id);
     const raw = query.q.trim();
-    const languageOf = new Map(
+    const fileInfo = new Map(
       (
-        this.db.prepare('SELECT path, language FROM files WHERE analysis_id = ?').all(id) as {
+        this.db.prepare('SELECT path, language, kind FROM files WHERE analysis_id = ?').all(id) as {
           path: string;
           language: string | null;
+          kind: FileKind;
         }[]
-      ).map((r) => [r.path, r.language]),
+      ).map((r) => [r.path, { language: r.language, role: roleOf(r.path, r.kind) }]),
     );
+    const describe = (p: string) => fileInfo.get(p) ?? { language: null, role: 'other' as const };
 
     const pathMatches =
       query.mode === 'content' || raw === ''
@@ -640,7 +740,7 @@ export class AnalysisReadService {
                 `SELECT path FROM files WHERE analysis_id = ? AND path LIKE ? ESCAPE '\\' ORDER BY LENGTH(path), path LIMIT ?`,
               )
               .all(id, `%${escapeLike(raw)}%`, query.limit) as { path: string }[]
-          ).map((r) => ({ path: r.path, language: languageOf.get(r.path) ?? null }));
+          ).map((r) => ({ path: r.path, ...describe(r.path) }));
 
     let message: string | null = null;
     let contentMatches: SearchResponse['contentMatches'] = [];
@@ -656,7 +756,7 @@ export class AnalysisReadService {
         contentMatches = rows
           .map((r) => ({
             path: r.path,
-            language: languageOf.get(r.path) ?? null,
+            ...describe(r.path),
             score: -r.rank,
             lines: matchingLines(r.content, terms.terms),
           }))

@@ -152,6 +152,78 @@ describe('GET /api/repositories and /overview', () => {
   });
 });
 
+describe('Phase 5 additions', () => {
+  it('overview scope: "app" (default) covers application source only, "all" every file', async () => {
+    const app = OverviewResponseSchema.parse((await api().get(url('/overview'))).body);
+    expect(app.scope).toBe('app');
+    expect(app.counts).toMatchObject({
+      files: 15,
+      sourceFiles: 15,
+      internalImports: 13,
+      thirdPartyImports: 1,
+      standardLibraryImports: 0,
+      unknownImports: 0,
+    });
+    expect(app.summary).toContain('tests, examples, docs and config excluded');
+    const all = OverviewResponseSchema.parse((await api().get(url('/overview?scope=all'))).body);
+    expect(all.counts.files).toBe(17);
+    expect(all.filesByRole).toEqual([
+      { role: 'app', count: 15 },
+      { role: 'config', count: 1 },
+      { role: 'docs', count: 1 },
+    ]);
+    await api().get(url('/overview?scope=everything')).expect(400);
+  });
+
+  it('files and search results carry a role', async () => {
+    const files = FilesResponseSchema.parse((await api().get(url('/files'))).body);
+    expect(files.files.find((f) => f.path === 'README.md')?.role).toBe('docs');
+    expect(files.files.find((f) => f.path === 'src/main.ts')?.role).toBe('app');
+    const search = SearchResponseSchema.parse((await api().get(url('/search?q=Fixture'))).body);
+    expect(search.contentMatches.find((m) => m.path === 'README.md')?.role).toBe('docs');
+  });
+
+  it('dependencies list internal imports as source file:line -> target', async () => {
+    const body = DependenciesResponseSchema.parse((await api().get(url('/dependencies'))).body);
+    expect(body.internalImports.slice(0, 2)).toEqual([
+      {
+        path: 'src/chain/a.ts',
+        line: 1,
+        specifier: './b',
+        target: 'src/chain/b.ts',
+        typeOnly: false,
+      },
+      {
+        path: 'src/chain/b.ts',
+        line: 1,
+        specifier: './c',
+        target: 'src/chain/c.ts',
+        typeOnly: false,
+      },
+    ]);
+    expect(body.internalImports.find((i) => i.path === 'src/types/p.ts')).toMatchObject({
+      target: 'src/types/q.ts',
+      typeOnly: true,
+    });
+    expect(body.internalImportsTruncated).toBe(false);
+  });
+
+  it('read APIs open once graph data is stored (from "chunking"), before embeddings are ready', async () => {
+    ctx.store.setStage(id, 'chunking', 0.6);
+    try {
+      await api().get(url('/overview')).expect(200);
+      ctx.store.setStage(id, 'graphing', 0.55);
+      const res = await api().get(url('/overview')).expect(409);
+      expect(res.body.error).toMatchObject({
+        code: 'analysis_not_ready',
+        details: { stage: 'graphing' },
+      });
+    } finally {
+      ctx.store.markReady(id);
+    }
+  });
+});
+
 describe('GET /graph', () => {
   it('returns every node and edge with the static-relationships note when under the caps', async () => {
     const body = GraphResponseSchema.parse((await api().get(url('/graph'))).body);

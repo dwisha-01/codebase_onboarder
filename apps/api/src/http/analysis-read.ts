@@ -9,7 +9,9 @@ export function analysisReadRouter(read: AnalysisReadService): Router {
   registerRoute(router, apiContract.recentAnalyses, ({ query }) => ({
     analyses: read.recent(query.limit),
   }));
-  registerRoute(router, apiContract.overview, ({ params }) => read.overview(params.id));
+  registerRoute(router, apiContract.overview, ({ params, query }) =>
+    read.overview(params.id, query.scope),
+  );
   registerRoute(router, apiContract.files, ({ params }) => read.files(params.id));
   registerRoute(router, apiContract.fileContent, ({ params, query }) =>
     read.fileContent(params.id, query.path),
