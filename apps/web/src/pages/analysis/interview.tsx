@@ -214,7 +214,8 @@ export function InterviewTab({ id }: { id: string }) {
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
 
-  if (review.isPending) return <LoadingBlock rows={8} label="Building interview questions" />;
+  if (review.isPending)
+    return <LoadingBlock rows={8} label="Building interview questions" shape="document" />;
   if (review.isError)
     return <ErrorState error={review.error} onRetry={() => void review.refetch()} />;
   const data = review.data;

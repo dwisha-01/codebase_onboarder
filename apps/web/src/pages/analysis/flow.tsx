@@ -42,12 +42,9 @@ export function FlowTab({ id }: { id: string }) {
     <div className="flex flex-col gap-3">
       <div
         role="note"
-        className="flex items-start gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm font-medium"
+        className="flex items-start gap-2 rounded-lg border border-note-border bg-note text-note-foreground p-3 text-sm font-medium"
       >
-        <AlertTriangle
-          className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400"
-          aria-hidden="true"
-        />
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
         <p>{EXECUTION_FLOW_NOTE}</p>
       </div>
       <StaticNote />

@@ -40,7 +40,7 @@ function OsSwitch({ value, onChange }: { value: Os; onChange: (os: Os) => void }
           aria-pressed={value === os}
           onClick={() => onChange(os)}
           className={cn(
-            'focus-visible:ring-ring/50 rounded px-3 py-1 text-sm outline-none focus-visible:ring-[3px]',
+            ' rounded px-3 py-1 text-sm',
             value === os
               ? 'bg-background font-medium shadow-sm'
               : 'text-muted-foreground hover:text-foreground',
@@ -180,7 +180,12 @@ function EnvVars({ id, guide }: { id: string; guide: SetupGuideResponse }) {
   return (
     <section aria-label="Environment variables" className="flex flex-col gap-2">
       <h3 className="text-base font-semibold">Environment variables</h3>
-      <div className="overflow-x-auto rounded-md border">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Environment variables table"
+        className="overflow-x-auto rounded-md border border-border"
+      >
         <table className="w-full min-w-[560px] text-left text-sm">
           <thead className="text-muted-foreground text-xs">
             <tr className="border-b">
@@ -302,7 +307,8 @@ export function SetupTab({ id }: { id: string }) {
     navigate(`${location}?${params.toString()}`, { replace: true });
   };
 
-  if (guide.isPending) return <LoadingBlock rows={8} label="Building the setup guide" />;
+  if (guide.isPending)
+    return <LoadingBlock rows={8} label="Building the setup guide" shape="document" />;
   if (guide.isError) return <ErrorState error={guide.error} onRetry={() => void guide.refetch()} />;
   const data = guide.data;
   const empty = data.stacks.length === 0 && data.steps.length === 0;
@@ -383,7 +389,7 @@ export function SetupTab({ id }: { id: string }) {
           <h3 className="text-base font-semibold">Suggested Docker files</h3>
           <div
             role="note"
-            className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs"
+            className="rounded-md border border-note-border bg-note text-note-foreground p-2 text-xs"
           >
             {data.generated.label} The repository has no Dockerfile.
           </div>

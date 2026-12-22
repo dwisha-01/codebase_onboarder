@@ -69,7 +69,7 @@ export function ProgressScreen({ status }: { status: AnalysisStatus }) {
               >
                 <span className="flex size-5 items-center justify-center" aria-hidden="true">
                   {done ? (
-                    <Check className="size-4 text-emerald-600 dark:text-emerald-400" />
+                    <Check className="size-4 text-success" />
                   ) : current && failed ? (
                     <X className="text-destructive size-4" />
                   ) : current ? (

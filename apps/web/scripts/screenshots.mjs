@@ -12,7 +12,12 @@ const pages = [
   { name: 'home', url: `${base}/`, ready: 'Understand a codebase' },
   { name: 'overview', url: `${demo}/overview`, ready: 'Technology' },
   { name: 'graph', url: `${demo}/graph`, ready: 'notes-service.ts' },
-  { name: 'ask', url: `${demo}/ask`, ready: 'Ask', ask: 'Where is the notes service used?' },
+  {
+    name: 'ask',
+    url: `${demo}/ask`,
+    ready: 'Ask anything about this code',
+    ask: 'Where is the notes service used?',
+  },
   { name: 'interview', url: `${demo}/interview`, ready: 'Talking points' },
 ];
 const variants = [

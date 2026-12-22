@@ -67,14 +67,17 @@ export function FileOnlyNotice({
   reason?: string | null;
 }) {
   return (
-    <div role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+    <div
+      role="note"
+      className="rounded-md border border-note-border bg-note text-note-foreground p-2 text-xs"
+    >
       <p>
         {reason ??
           `Symbol-level impact is not available for ${language ?? 'this language'} (lexical parsing only finds declarations and imports, not where names are used). File-level impact is.`}
       </p>
       <Link
         href={`/analysis/${encodeURIComponent(id)}/impact?path=${path.split('/').map(encodeURIComponent).join('/')}`}
-        className="mt-1 inline-block text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+        className="mt-1 inline-block text-link underline-offset-2 hover:underline"
       >
         Show file-level impact of {path}
       </Link>

@@ -176,7 +176,7 @@ function ExternalPackages({ id, data }: { id: string; data: DependenciesResponse
               aria-pressed={classes.has(value)}
               onClick={() => toggle(value)}
               className={cn(
-                'focus-visible:ring-ring/50 rounded-full border px-3 py-1 text-xs outline-none focus-visible:ring-[3px]',
+                ' rounded-full border px-3 py-1 text-xs',
                 classes.has(value)
                   ? 'bg-primary text-primary-foreground border-transparent'
                   : 'text-muted-foreground',
@@ -197,7 +197,12 @@ function ExternalPackages({ id, data }: { id: string; data: DependenciesResponse
         {rows.length === 0 ? (
           <EmptyState title="No packages match these filters" />
         ) : (
-          <div className="overflow-x-auto">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Packages table"
+            className="overflow-x-auto rounded"
+          >
             <table className="w-full text-sm">
               <thead className="text-muted-foreground text-left text-xs">
                 <tr>

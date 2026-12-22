@@ -244,7 +244,7 @@ export function SearchTab({ id }: { id: string }) {
                               part.mark ? (
                                 <mark
                                   key={i}
-                                  className="rounded-sm bg-amber-200 px-0.5 text-inherit dark:bg-amber-500/40"
+                                  className="rounded-sm bg-highlight px-0.5 text-inherit"
                                 >
                                   {part.text}
                                 </mark>

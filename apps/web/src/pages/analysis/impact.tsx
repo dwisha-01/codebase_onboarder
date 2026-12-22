@@ -64,13 +64,13 @@ function SymbolImpactGraph({
         />
         <Link
           href={`/analysis/${encodeURIComponent(id)}/impact?path=${path.split('/').map(encodeURIComponent).join('/')}&depth=${depth}`}
-          className="text-xs text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+          className="text-xs text-link underline-offset-2 hover:underline"
         >
           File-level impact of this file
         </Link>
       </div>
 
-      {impact.isPending && <LoadingBlock rows={6} label="Finding references" />}
+      {impact.isPending && <LoadingBlock rows={6} label="Finding references" shape="diagram" />}
       {impact.isError && <ErrorState error={impact.error} onRetry={() => void impact.refetch()} />}
       {data && data.support === 'file_only' && <SymbolImpactDetails id={id} impact={data} />}
       {data && diagram && (
@@ -193,7 +193,10 @@ function FileImpact({
   return (
     <div className="flex flex-col gap-3">
       <StaticNote />
-      <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+      <p
+        role="note"
+        className="rounded-md border border-note-border bg-note text-note-foreground p-2 text-xs"
+      >
         {IMPACT_NOTE}
       </p>
       <div className="flex flex-wrap items-end gap-3">
@@ -227,7 +230,9 @@ function FileImpact({
           Or use "Show impact" on a file in the Dependency Graph.
         </EmptyState>
       )}
-      {path && impact.isPending && <LoadingBlock rows={6} label="Computing impact" />}
+      {path && impact.isPending && (
+        <LoadingBlock rows={6} label="Computing impact" shape="diagram" />
+      )}
       {path && impact.isError && (
         <ErrorState error={impact.error} onRetry={() => void impact.refetch()} />
       )}

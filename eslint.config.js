@@ -39,6 +39,12 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
+    // The screenshot script runs in Node but passes callbacks into the page (browser globals).
+    files: ['apps/web/scripts/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+    rules: { 'no-console': 'off' },
+  },
+  {
     files: ['apps/web/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks, 'react-refresh': reactRefresh },

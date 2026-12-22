@@ -42,7 +42,12 @@ export function ArchitectureTab({ id }: { id: string }) {
           {data.groups.length === 0 ? (
             <EmptyState title="No source files were grouped" />
           ) : (
-            <div className="overflow-x-auto">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Folder groups table"
+              className="overflow-x-auto rounded"
+            >
               <table className="w-full text-sm">
                 <thead className="text-muted-foreground text-left text-xs">
                   <tr>

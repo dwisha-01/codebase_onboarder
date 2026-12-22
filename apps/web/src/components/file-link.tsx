@@ -21,7 +21,7 @@ export function FileLink({
     <Link
       href={fileHref(analysisId, path, line)}
       className={cn(
-        'font-mono text-xs break-all text-sky-700 underline-offset-2 hover:underline dark:text-sky-300',
+        'font-mono text-xs break-all text-link underline-offset-2 hover:underline',
         className,
       )}
     >

@@ -35,8 +35,8 @@ test('files deep link opens the file and highlights the lines', async ({ page })
   await expect(page.getByRole('heading', { name: 'src/services/notes-service.ts' })).toBeVisible();
   const line = page.locator('#L12');
   await expect(line).toBeVisible();
-  await expect(line).toHaveClass(/bg-amber/);
-  await expect(page.locator('#L17')).not.toHaveClass(/bg-amber/);
+  await expect(line).toHaveClass(/bg-highlight/);
+  await expect(page.locator('#L17')).not.toHaveClass(/bg-highlight/);
   expect(errors).toEqual([]);
 });
 

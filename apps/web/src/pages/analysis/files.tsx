@@ -52,7 +52,7 @@ const TreeItem = memo(function TreeItem({
           type="button"
           onClick={() => toggle(node.path)}
           style={indent}
-          className="hover:bg-accent focus-visible:ring-ring/50 flex w-full items-center gap-1 rounded py-0.5 pr-2 text-left text-sm outline-none focus-visible:ring-[3px]"
+          className="hover:bg-accent flex w-full items-center gap-1 rounded py-0.5 pr-2 text-left text-sm"
           title={node.omittedReason ? `Skipped: ${omissionText(node.omittedReason)}` : undefined}
         >
           {open ? (
@@ -61,15 +61,9 @@ const TreeItem = memo(function TreeItem({
             <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
           )}
           {open ? (
-            <FolderOpen
-              className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400"
-              aria-hidden="true"
-            />
+            <FolderOpen className="size-3.5 shrink-0 text-info" aria-hidden="true" />
           ) : (
-            <Folder
-              className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400"
-              aria-hidden="true"
-            />
+            <Folder className="size-3.5 shrink-0 text-info" aria-hidden="true" />
           )}
           <span
             className={cn('truncate', node.omittedReason && 'text-muted-foreground line-through')}
@@ -110,7 +104,7 @@ const TreeItem = memo(function TreeItem({
         style={indent}
         aria-current={isSelected ? 'page' : undefined}
         className={cn(
-          'focus-visible:ring-ring/50 flex items-center gap-1 rounded py-0.5 pr-2 pl-5 text-sm outline-none focus-visible:ring-[3px]',
+          ' flex items-center gap-1 rounded py-0.5 pr-2 pl-5 text-sm',
           isSelected ? 'bg-accent font-medium' : 'hover:bg-accent',
           node.omittedReason && 'text-muted-foreground',
         )}
@@ -196,7 +190,7 @@ function FileTree({
                 <Link
                   href={hrefFor(f.path)}
                   className={cn(
-                    'hover:bg-accent focus-visible:ring-ring/50 block rounded px-2 py-0.5 font-mono text-xs break-all outline-none focus-visible:ring-[3px]',
+                    'hover:bg-accent block rounded px-2 py-0.5 font-mono text-xs break-all',
                     f.path === selected && 'bg-accent',
                   )}
                 >
@@ -257,7 +251,12 @@ export function CodeView({
   const gutterWidth = `${String(lines.length).length + 1}ch`;
   return (
     <div className="flex flex-col">
-      <div className="overflow-auto rounded-md border">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="File contents"
+        className="overflow-auto rounded-md border border-border"
+      >
         <table
           className={cn('w-full border-collapse font-mono text-xs leading-5', highlighted && 'hl')}
         >
@@ -270,7 +269,7 @@ export function CodeView({
                   key={number}
                   id={`L${number}`}
                   ref={inRange && number === range!.start ? firstHighlighted : undefined}
-                  className={cn(inRange && 'bg-amber-100 dark:bg-amber-500/20')}
+                  className={cn(inRange && 'bg-highlight')}
                 >
                   <td
                     className="text-muted-foreground border-r px-2 text-right align-top select-none"
@@ -395,7 +394,7 @@ function FileViewer({
         <>
           {content.data.source === 'preview' && (
             <p
-              className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs"
+              className="rounded-md border border-note-border bg-note text-note-foreground p-2 text-xs"
               role="note"
             >
               Only a preview is shown: the full text was not kept because{' '}
@@ -405,7 +404,7 @@ function FileViewer({
           )}
           {content.data.source === 'full' && content.data.truncated && (
             <p
-              className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs"
+              className="rounded-md border border-note-border bg-note text-note-foreground p-2 text-xs"
               role="note"
             >
               This file is larger than the viewer limit ({formatBytes(content.data.maxBytes)}); only

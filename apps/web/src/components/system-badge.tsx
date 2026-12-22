@@ -16,14 +16,14 @@ export function SystemBadge() {
   const dot = {
     checking: 'bg-muted-foreground',
     offline: 'bg-destructive',
-    ok: 'bg-emerald-500',
-    degraded: 'bg-amber-500',
+    ok: 'bg-success',
+    degraded: 'bg-warning',
     error: 'bg-destructive',
   }[state];
   return (
     <Link
       href="/system"
-      className="hover:bg-accent focus-visible:ring-ring/50 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs outline-none focus-visible:ring-[3px]"
+      className="hover:bg-accent flex items-center gap-1.5 rounded-md px-2 py-1 text-xs"
       aria-label={`System status: ${label}. Open details.`}
     >
       <span className={cn('size-2 rounded-full', dot)} aria-hidden="true" />
