@@ -64,3 +64,20 @@ test('dependency graph renders the demo files', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'PNG' })).toBeEnabled();
   expect(errors).toEqual([]);
 });
+
+test('symbol impact: select an exported symbol, then open its impact graph', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto(`${demo}/files?path=src/services/notes-service.ts`);
+  await page.getByRole('button', { name: 'NotesService' }).click();
+  const panel = page.getByLabel('Impact of changing NotesService');
+  await expect(panel.getByText('Detected static references, not runtime behavior.')).toBeVisible();
+  await expect(panel.getByText('High risk')).toBeVisible();
+  await expect(panel.getByText('References (3)')).toBeVisible();
+  await panel.getByRole('link', { name: 'Open impact graph' }).click();
+  await expect(page).toHaveURL(
+    /\/impact\?path=src\/services\/notes-service\.ts&symbol=NotesService/,
+  );
+  await expect(page.getByLabel('Symbols that use NotesService, by distance')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'SVG' })).toBeEnabled();
+  expect(errors).toEqual([]);
+});

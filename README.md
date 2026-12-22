@@ -17,6 +17,9 @@ proven runtime behavior.
   groups with evidence.
 - **Diagrams**: dependency graph, execution flow from an entry point, module map, change impact; export as JSON,
   SVG or PNG; a downloadable Markdown report.
+- **Symbol-level change impact**: select an exported symbol in the Files viewer to see every line that references
+  it, direct and transitive dependents (depth 1-10), a safety hint (dependents, tests, entry point, HTTP endpoints)
+  and an impact graph you can export. Follows renamed imports, default exports and re-export chains.
 - **Search**: path and full-text search (SQLite FTS5).
 - **Ask**: questions answered from repository evidence with numbered citations that open the cited lines, streamed,
   validated against the sources, with a fallback to plain excerpts when the model's answer cannot be checked.
@@ -130,6 +133,11 @@ model numbers.
 - **Static analysis only.** Dynamic imports with computed paths, dependency injection containers, reflection,
   framework magic and code generated at build time are not seen. Endpoint detection only recognizes common
   frameworks with literal paths.
+- **Symbol impact sees static references only.** It follows imports, aliases, default exports and re-export
+  chains, and uses inside the same file. It does not see dynamic imports, reflection, string-based calls, values
+  passed around after import, or code outside the analysis. A use at the top level of a file is shown, but that
+  file's own dependents are not followed (use file-level impact for that). Lexical-only languages get file-level
+  impact only. Each view lists these blind spots.
 - **No runtime proof.** Nothing is executed, so graphs, flows and impact show detected static relationships, not
   what happens at runtime. Tests are listed, not run.
 - **Keyword-only test code.** Test files are not embedded, so Ask finds them through keyword matches only.
@@ -173,31 +181,32 @@ smoke test on Ubuntu, and builds and starts the Docker images.
 
 ## API reference
 
-| Method | Path                                                    | Purpose                                                                                                                                  |
-| ------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/healthz`                                              | Storage, git and model status                                                                                                            |
-| POST   | `/api/repositories/analyze`                             | Body `{ "url": "https://github.com/owner/name", "ref"?: "v1" }` -> `202 { analysisId, reused }` (`reused`: same commit already analyzed) |
-| GET    | `/api/repositories/:id/status`                          | `{ stage, progress, error, attempts, canRetry, updatedAt }`                                                                              |
-| POST   | `/api/repositories/:id/retry`                           | Re-runs a failed analysis -> `202`                                                                                                       |
-| GET    | `/api/repositories?limit=20`                            | Recent analyses                                                                                                                          |
-| GET    | `/api/repositories/:id/overview`                        | Counts, languages, technologies, entry points, run signals, summary                                                                      |
-| GET    | `/api/repositories/:id/files`                           | File list with parse status, plus omitted files and reasons                                                                              |
-| GET    | `/api/repositories/:id/files/content?path=src/a.ts`     | File text, capped at `FILE_VIEW_MAX_BYTES`, traversal-safe                                                                               |
-| GET    | `/api/repositories/:id/dependencies`                    | Declared packages, external imports by package, unknown imports                                                                          |
-| GET    | `/api/repositories/:id/graph`                           | File dependency graph; filters `directory`, `language`, `minFanIn`, `focus`+`depth`; caps `maxNodes`/`maxEdges` with `truncated: true`   |
-| GET    | `/api/repositories/:id/impact?path=src/a.ts&maxDepth=3` | Files that import it, with distance and import chain (depth 1-10)                                                                        |
-| GET    | `/api/repositories/:id/flow?entry=src/main.ts&depth=3`  | Static import flow from one file: files by import step, edges marked tree / cross / back (cycle); type-only imports skipped              |
-| GET    | `/api/repositories/:id/modules?level=1&role=app`        | Files grouped by directory level, imports aggregated between modules with counts and the underlying imports                              |
-| GET    | `/api/repositories/:id/symbols?path=src/a.ts`           | Symbols of one file (name, kind, lines, exported, parent)                                                                                |
-| GET    | `/api/repositories/:id/report`                          | Markdown report built from the stored analysis: `{ filename, markdown, generatedAt }`                                                    |
-| GET    | `/api/repositories/:id/architecture`                    | Layers, directory groups, technologies with evidence, entry points                                                                       |
-| GET    | `/api/repositories/:id/endpoints`                       | Detected HTTP endpoints                                                                                                                  |
-| GET    | `/api/repositories/:id/search?q=...&mode=all`           | Path search plus FTS5 content search with line numbers (`mode`: all, path, content)                                                      |
-| GET    | `/api/repositories/:id/ask-index`                       | Q&A index state: `pending`, `indexing`, `ready` or `unavailable` (with reason and fix command), chunk and vector counts                  |
-| POST   | `/api/repositories/:id/ask`                             | Body `{ "question": "...", "conversationId"?: "..." }` -> answer, sources, validation, steps, evidence and generation status             |
-| POST   | `/api/repositories/:id/ask/stream`                      | Same as `/ask`, streamed as Server-Sent Events: `step`_, `sources`, `token`_, then `final` (or `error`)                                  |
-| GET    | `/api/repositories/:id/conversations/:conversationId`   | Earlier turns of a conversation (expires `CONVERSATION_TTL_HOURS` after its last turn)                                                   |
-| GET    | `/api/repositories/:id/semantic-search?q=...&limit=10`  | Hybrid retrieval over chunks (vectors + BM25, reciprocal rank fusion) with file, line range and scores                                   |
+| Method | Path                                                                      | Purpose                                                                                                                                                                                          |
+| ------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/healthz`                                                                | Storage, git and model status                                                                                                                                                                    |
+| POST   | `/api/repositories/analyze`                                               | Body `{ "url": "https://github.com/owner/name", "ref"?: "v1" }` -> `202 { analysisId, reused }` (`reused`: same commit already analyzed)                                                         |
+| GET    | `/api/repositories/:id/status`                                            | `{ stage, progress, error, attempts, canRetry, updatedAt }`                                                                                                                                      |
+| POST   | `/api/repositories/:id/retry`                                             | Re-runs a failed analysis -> `202`                                                                                                                                                               |
+| GET    | `/api/repositories?limit=20`                                              | Recent analyses                                                                                                                                                                                  |
+| GET    | `/api/repositories/:id/overview`                                          | Counts, languages, technologies, entry points, run signals, summary                                                                                                                              |
+| GET    | `/api/repositories/:id/files`                                             | File list with parse status, plus omitted files and reasons                                                                                                                                      |
+| GET    | `/api/repositories/:id/files/content?path=src/a.ts`                       | File text, capped at `FILE_VIEW_MAX_BYTES`, traversal-safe                                                                                                                                       |
+| GET    | `/api/repositories/:id/dependencies`                                      | Declared packages, external imports by package, unknown imports                                                                                                                                  |
+| GET    | `/api/repositories/:id/graph`                                             | File dependency graph; filters `directory`, `language`, `minFanIn`, `focus`+`depth`; caps `maxNodes`/`maxEdges` with `truncated: true`                                                           |
+| GET    | `/api/repositories/:id/impact?path=src/a.ts&maxDepth=3`                   | Files that import it, with distance and import chain (depth 1-10)                                                                                                                                |
+| GET    | `/api/repositories/:id/flow?entry=src/main.ts&depth=3`                    | Static import flow from one file: files by import step, edges marked tree / cross / back (cycle); type-only imports skipped                                                                      |
+| GET    | `/api/repositories/:id/modules?level=1&role=app`                          | Files grouped by directory level, imports aggregated between modules with counts and the underlying imports                                                                                      |
+| GET    | `/api/repositories/:id/symbol-impact?path=src/a.ts&symbol=foo&maxDepth=3` | Symbol-level impact: references with lines, direct and transitive dependents (cycle-safe), re-exporting files, safety hint, known blind spots; `support: "file_only"` for lexical-only languages |
+| GET    | `/api/repositories/:id/symbols?path=src/a.ts`                             | Symbols of one file (name, kind, lines, exported, parent)                                                                                                                                        |
+| GET    | `/api/repositories/:id/report`                                            | Markdown report built from the stored analysis: `{ filename, markdown, generatedAt }`                                                                                                            |
+| GET    | `/api/repositories/:id/architecture`                                      | Layers, directory groups, technologies with evidence, entry points                                                                                                                               |
+| GET    | `/api/repositories/:id/endpoints`                                         | Detected HTTP endpoints                                                                                                                                                                          |
+| GET    | `/api/repositories/:id/search?q=...&mode=all`                             | Path search plus FTS5 content search with line numbers (`mode`: all, path, content)                                                                                                              |
+| GET    | `/api/repositories/:id/ask-index`                                         | Q&A index state: `pending`, `indexing`, `ready` or `unavailable` (with reason and fix command), chunk and vector counts                                                                          |
+| POST   | `/api/repositories/:id/ask`                                               | Body `{ "question": "...", "conversationId"?: "..." }` -> answer, sources, validation, steps, evidence and generation status                                                                     |
+| POST   | `/api/repositories/:id/ask/stream`                                        | Same as `/ask`, streamed as Server-Sent Events: `step`_, `sources`, `token`_, then `final` (or `error`)                                                                                          |
+| GET    | `/api/repositories/:id/conversations/:conversationId`                     | Earlier turns of a conversation (expires `CONVERSATION_TTL_HOURS` after its last turn)                                                                                                           |
+| GET    | `/api/repositories/:id/semantic-search?q=...&limit=10`                    | Hybrid retrieval over chunks (vectors + BM25, reciprocal rank fusion) with file, line range and scores                                                                                           |
 
 Stages: `queued -> cloning -> scanning -> analyzing -> graphing -> chunking -> embedding -> ready | failed`. Read endpoints return `409 analysis_not_ready` until graph data is stored (from `chunking` on), and
 every response about relationships includes `"note": "Detected static relationships, not runtime behavior."`
@@ -278,21 +287,23 @@ Ollama) behind the `GenerationProvider` interface.
 
 ## Dashboard
 
-| Route                                          | What it shows                                                                                         |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `/`                                            | Analyze form (same URL/ref rules as the server), three examples, recent analyses, system status badge |
-| `/system`                                      | API, storage, git and model status with fix commands                                                  |
-| `/analysis/:id`                                | Redirects to `/analysis/:id/overview`                                                                 |
-| `/analysis/:id/overview`                       | Counts, languages, technologies and entry points with evidence; "App only / All files" toggle         |
-| `/analysis/:id/files?path=src/a.ts&line=12-20` | File tree and viewer; the deep link opens the file and highlights the lines                           |
-| `/analysis/:id/dependencies`                   | Internal imports (file:line → file), packages by class, manifests, unknown imports                    |
-| `/analysis/:id/architecture`                   | Directory groups, inferred layers, entry points and technologies, each with evidence files            |
-| `/analysis/:id/search?q=...`                   | Text search over paths and content (FTS5); not semantic search                                        |
-| `/analysis/:id/graph?focus=src/a.ts&depth=2`   | Dependency graph (React Flow): role/directory/language/fan-in filters, focus and depth, details panel |
-| `/analysis/:id/flow`                           | Static import flow from a detected entry point, by import step                                        |
-| `/analysis/:id/modules`                        | Module map: folders with import counts; expand a folder, click an edge to list its imports            |
-| `/analysis/:id/impact?path=src/a.ts&depth=3`   | Files affected by changing a file, by distance, with each import chain                                |
-| `/analysis/:id/ask?c=<conversationId>`         | Ask: streamed answers with numbered citations that open the Files tab at the cited lines              |
+| Route                                           | What it shows                                                                                         |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `/`                                             | Analyze form (same URL/ref rules as the server), three examples, recent analyses, system status badge |
+| `/system`                                       | API, storage, git and model status with fix commands                                                  |
+| `/analysis/:id`                                 | Redirects to `/analysis/:id/overview`                                                                 |
+| `/analysis/:id/overview`                        | Counts, languages, technologies and entry points with evidence; "App only / All files" toggle         |
+| `/analysis/:id/files?path=src/a.ts&line=12-20`  | File tree and viewer; the deep link opens the file and highlights the lines                           |
+| `/analysis/:id/dependencies`                    | Internal imports (file:line → file), packages by class, manifests, unknown imports                    |
+| `/analysis/:id/architecture`                    | Directory groups, inferred layers, entry points and technologies, each with evidence files            |
+| `/analysis/:id/search?q=...`                    | Text search over paths and content (FTS5); not semantic search                                        |
+| `/analysis/:id/graph?focus=src/a.ts&depth=2`    | Dependency graph (React Flow): role/directory/language/fan-in filters, focus and depth, details panel |
+| `/analysis/:id/flow`                            | Static import flow from a detected entry point, by import step                                        |
+| `/analysis/:id/modules`                         | Module map: folders with import counts; expand a folder, click an edge to list its imports            |
+| `/analysis/:id/files?path=src/a.ts&symbol=foo`  | Files viewer with the symbol selected: its lines highlighted and its impact panel open                |
+| `/analysis/:id/impact?path=src/a.ts&symbol=foo` | Symbol impact graph: dependents in columns by distance, re-exporting files, JSON/SVG/PNG export       |
+| `/analysis/:id/impact?path=src/a.ts&depth=3`    | Files affected by changing a file, by distance, with each import chain                                |
+| `/analysis/:id/ask?c=<conversationId>`          | Ask: streamed answers with numbered citations that open the Files tab at the cited lines              |
 
 **Diagrams.** Every diagram is labelled "Detected static relationships, not runtime behavior" and can be exported as
 JSON (the data shown, format `codebase-onboarder/diagram` version 1), SVG or PNG. SVG and PNG are drawn from the
