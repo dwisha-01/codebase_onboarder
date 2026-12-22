@@ -1,4 +1,20 @@
-import { ExternalLink, GitBranch } from 'lucide-react';
+import {
+  Boxes,
+  ExternalLink,
+  FolderTree,
+  GitBranch,
+  GraduationCap,
+  Layers,
+  LayoutDashboard,
+  MessageSquareText,
+  Network,
+  Package,
+  Route,
+  Search as SearchIcon,
+  Target,
+  Terminal,
+  type LucideIcon,
+} from 'lucide-react';
 import { graphDataAvailable } from '@onboarder/shared';
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'wouter';
@@ -54,29 +70,31 @@ function RepoHeader({ id }: { id: string }) {
   const overview = useOverview(id, 'app');
   const analysis = overview.data?.analysis;
   return (
-    <div className="flex min-w-0 items-center gap-x-3 gap-y-1 py-2.5 sm:py-3">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight sm:text-xl">
-            {analysis ? `${analysis.owner}/${analysis.name}` : 'Analysis'}
-          </h1>
-          {analysis && <StageBadge stage={analysis.stage} />}
-        </div>
+    <div className="flex min-w-0 items-center gap-3 py-2.5 lg:flex-col lg:items-stretch lg:gap-3 lg:py-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <h1 className="min-w-0 truncate text-lg leading-tight font-semibold tracking-tight lg:text-xl lg:break-words lg:whitespace-normal">
+          {analysis ? (
+            <>
+              <span className="text-muted-foreground font-normal">{analysis.owner}/</span>
+              {analysis.name}
+            </>
+          ) : (
+            'Analysis'
+          )}
+        </h1>
         {analysis && (
-          <div className="text-muted-foreground hidden min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:flex">
-            <span className="flex items-center gap-1">
+          <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <StageBadge stage={analysis.stage} />
+            <span className="hidden items-center gap-1 sm:flex">
               <GitBranch className="size-3.5" aria-hidden="true" />
               <span className="sr-only">Branch or tag:</span>
               {analysis.resolvedRef ?? analysis.requestedRef ?? 'default branch'}
-              {analysis.commitSha && (
-                <span className="font-mono text-xs">@{analysis.commitSha.slice(0, 7)}</span>
-              )}
             </span>
             <a
               href={analysis.repoUrl}
               target="_blank"
               rel="noreferrer"
-              className="hover:text-foreground flex items-center gap-1 rounded"
+              className="hover:text-foreground hidden items-center gap-1 rounded sm:flex"
             >
               GitHub <ExternalLink className="size-3" aria-hidden="true" />
               <span className="sr-only">(opens in a new tab)</span>
@@ -89,6 +107,25 @@ function RepoHeader({ id }: { id: string }) {
   );
 }
 
+const TAB_ICON: Record<TabId, LucideIcon> = {
+  overview: LayoutDashboard,
+  files: FolderTree,
+  search: SearchIcon,
+  dependencies: Package,
+  architecture: Layers,
+  graph: Network,
+  flow: Route,
+  modules: Boxes,
+  impact: Target,
+  ask: MessageSquareText,
+  setup: Terminal,
+  interview: GraduationCap,
+};
+
+/**
+ * One navigation for every screen size: a scrolling bar under the repo name on phones and tablets,
+ * a sidebar with a line of explanation per section on wide screens.
+ */
 function TabNav({
   id,
   active,
@@ -100,24 +137,48 @@ function TabNav({
 }) {
   const activeRef = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
-    // Keep the current tab visible in the scrolling tab bar on phones.
+    // Keep the current tab visible in the scrolling bar on phones.
     activeRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [active]);
-  const base =
-    'inline-flex h-10 items-center rounded-t-sm px-2.5 text-sm whitespace-nowrap transition-[color,box-shadow] duration-(--duration-fast)';
+  const item =
+    'group flex items-center gap-2.5 rounded-lg px-2.5 text-sm whitespace-nowrap transition-colors duration-(--duration-fast) h-10 lg:h-auto lg:items-start lg:py-2 lg:whitespace-normal';
   return (
     <nav
       aria-label="Analysis sections"
-      className="-mx-4 -mb-px overflow-x-auto px-4 [scrollbar-width:thin]"
+      className="-mx-4 overflow-x-auto px-4 pb-2 [scrollbar-width:thin] lg:mx-0 lg:overflow-visible lg:px-0 lg:pb-0"
     >
-      <ul className="flex min-w-max items-center gap-1">
+      <ul className="flex min-w-max items-center gap-1 lg:min-w-0 lg:flex-col lg:items-stretch lg:gap-5">
         {TAB_GROUPS.map((group, gi) => (
-          <li key={group.id} className="flex items-center gap-1">
-            {gi > 0 && <span aria-hidden="true" className="bg-border mx-3 h-4 w-px" />}
-            <span className="text-muted-foreground px-1 text-xs font-medium">{group.label}</span>
-            <ul aria-label={group.label} className="flex items-center gap-1">
+          <li
+            key={group.id}
+            className="flex items-center gap-1 lg:flex-col lg:items-stretch lg:gap-1"
+          >
+            {gi > 0 && <span aria-hidden="true" className="bg-border mx-2 h-5 w-px lg:hidden" />}
+            <span className="text-muted-foreground px-1 text-xs font-medium lg:px-2.5 lg:pb-1 lg:text-[0.8125rem]">
+              {group.label}
+            </span>
+            <ul
+              aria-label={group.label}
+              className="flex items-center gap-1 lg:flex-col lg:items-stretch lg:gap-0.5"
+            >
               {ANALYSIS_TABS.filter((t) => t.group === group.id).map((tab) => {
+                const Icon = TAB_ICON[tab.id];
                 const availability = tabAvailability(tab, stage);
+                const hintId = `tab-hint-${tab.id}`;
+                const body = (
+                  <>
+                    <Icon className="size-4 shrink-0 lg:mt-0.5" aria-hidden="true" />
+                    <span className="flex min-w-0 flex-col">
+                      <span>{tab.label}</span>
+                      <span
+                        id={hintId}
+                        className="text-muted-foreground hidden text-xs leading-snug font-normal lg:block"
+                      >
+                        {tab.hint}
+                      </span>
+                    </span>
+                  </>
+                );
                 if (availability.state !== 'available') {
                   return (
                     <li key={tab.id}>
@@ -126,12 +187,13 @@ function TabNav({
                           <span
                             tabIndex={0}
                             aria-disabled="true"
+                            aria-describedby={hintId}
                             className={cn(
-                              base,
+                              item,
                               'text-muted-foreground cursor-not-allowed opacity-60',
                             )}
                           >
-                            {tab.label}
+                            {body}
                           </span>
                         </TooltipTrigger>
                         <TooltipContent>{availability.reason}</TooltipContent>
@@ -146,14 +208,15 @@ function TabNav({
                       ref={isActive ? activeRef : undefined}
                       href={`/analysis/${id}/${tab.id}`}
                       aria-current={isActive ? 'page' : undefined}
+                      aria-describedby={hintId}
                       className={cn(
-                        base,
+                        item,
                         isActive
-                          ? 'text-foreground font-semibold shadow-[inset_0_-2px_0_var(--primary)]'
-                          : 'text-muted-foreground hover:text-foreground hover:shadow-[inset_0_-2px_0_var(--border)]',
+                          ? 'bg-accent text-accent-foreground font-semibold'
+                          : 'text-foreground/80 hover:bg-muted hover:text-foreground',
                       )}
                     >
-                      {tab.label}
+                      {body}
                     </Link>
                   </li>
                 );
@@ -211,37 +274,46 @@ export function AnalysisLayout({ id, tab }: { id: string; tab: string }) {
   const Content = config ? TAB_CONTENT[config.id] : undefined;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:items-start lg:gap-10">
       <TabTitle id={id} label={config?.label ?? 'Analysis'} />
-      <div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-30 -mx-4 -mt-6 border-b border-border px-4 backdrop-blur sm:-mt-8">
+      <aside
+        aria-label="Repository and sections"
+        className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-30 -mx-4 -mt-6 border-b border-border px-4 backdrop-blur sm:-mt-8 lg:top-6 lg:mx-0 lg:mt-0 lg:flex lg:max-h-[calc(100dvh-3rem)] lg:flex-col lg:gap-6 lg:overflow-y-auto lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none"
+      >
         <RepoHeader id={id} />
         <TabNav id={id} active={(config?.id ?? 'overview') as TabId} stage={data.stage} />
+      </aside>
+      <div className="flex min-w-0 flex-col gap-5">
+        <h2 className="text-2xl font-semibold tracking-tight">{config?.label ?? 'Analysis'}</h2>
+        <ErrorBoundary resetKey={tab}>
+          {!config && (
+            <ErrorState
+              error={new Error(`There is no "${tab}" section. Pick one of the tabs above.`)}
+            />
+          )}
+          {config && availability?.state !== 'available' && (
+            <ErrorState
+              error={
+                new Error(
+                  `${config.label}: ${availability && 'reason' in availability ? availability.reason : 'not available'}.`,
+                )
+              }
+            />
+          )}
+          {config && availability?.state === 'available' && Content && (
+            <Suspense
+              fallback={
+                <LoadingBlock
+                  label={`Loading ${config.label}…`}
+                  shape={FALLBACK_SHAPE[config.id]}
+                />
+              }
+            >
+              <Content id={id} />
+            </Suspense>
+          )}
+        </ErrorBoundary>
       </div>
-      <ErrorBoundary resetKey={tab}>
-        {!config && (
-          <ErrorState
-            error={new Error(`There is no "${tab}" section. Pick one of the tabs above.`)}
-          />
-        )}
-        {config && availability?.state !== 'available' && (
-          <ErrorState
-            error={
-              new Error(
-                `${config.label}: ${availability && 'reason' in availability ? availability.reason : 'not available'}.`,
-              )
-            }
-          />
-        )}
-        {config && availability?.state === 'available' && Content && (
-          <Suspense
-            fallback={
-              <LoadingBlock label={`Loading ${config.label}…`} shape={FALLBACK_SHAPE[config.id]} />
-            }
-          >
-            <Content id={id} />
-          </Suspense>
-        )}
-      </ErrorBoundary>
     </div>
   );
 }

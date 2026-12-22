@@ -155,7 +155,8 @@ describe('JSON export', () => {
 describe('labelZoom', () => {
   it('keeps labels normal near, counter-scales them far out, and caps the scale', () => {
     expect(labelZoom(1)).toEqual({ bucket: 'near', scale: 1 });
-    expect(labelZoom(0.45)).toEqual({ bucket: 'far', scale: 2 });
+    expect(labelZoom(0.6)).toEqual({ bucket: 'near', scale: 1 });
+    expect(labelZoom(0.375)).toEqual({ bucket: 'far', scale: 2 });
     expect(labelZoom(0.1)).toEqual({ bucket: 'tiny', scale: 6 });
   });
 });

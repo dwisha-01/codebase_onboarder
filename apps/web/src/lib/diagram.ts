@@ -545,11 +545,11 @@ export function layoutKey(diagram: Diagram): string {
 // --- Label zoom ---------------------------------------------------------------------------------
 
 /** Below this zoom, labels are drawn larger than the node so they stay readable. */
-const FAR_ZOOM = 0.75;
+const FAR_ZOOM = 0.5;
 /** Below this zoom, only key nodes (entry, focus, cycle, selected) keep their labels. */
 const TINY_ZOOM = 0.15;
 /** Labels aim for this on-screen size relative to their normal size at zoom 1. */
-const LABEL_TARGET = 0.9;
+const LABEL_TARGET = 0.75;
 
 /** Zoom bucket and label scale for a zoom level (exported for tests). */
 export function labelZoom(zoom: number): { bucket: 'near' | 'far' | 'tiny'; scale: number } {

@@ -25,12 +25,13 @@ export function ReportButton({ id }: { id: string }) {
     }
   };
   return (
-    <span className="flex shrink-0 items-center gap-2">
+    <span className="flex shrink-0 flex-col items-stretch gap-2">
       <Button
         variant="outline"
         size="sm"
         onClick={() => void download()}
         disabled={busy}
+        className="lg:w-full lg:justify-start"
         aria-label="Download report (.md)"
       >
         {busy ? (
@@ -38,7 +39,7 @@ export function ReportButton({ id }: { id: string }) {
         ) : (
           <FileDown aria-hidden="true" />
         )}
-        <span className="hidden sm:inline">Download report (.md)</span>
+        <span className="hidden sm:inline">Download report</span>
         <span className="sm:hidden">Report</span>
       </Button>
       {error && (

@@ -24,13 +24,15 @@ export type TabGroup = 'explore' | 'understand' | 'learn';
 /** Tabs are shown in these groups, in this order. */
 export const TAB_GROUPS: readonly { id: TabGroup; label: string }[] = [
   { id: 'explore', label: 'Explore' },
-  { id: 'understand', label: 'Understand' },
-  { id: 'learn', label: 'Learn' },
+  { id: 'understand', label: 'How it fits together' },
+  { id: 'learn', label: 'Run it and learn' },
 ];
 
 export interface TabConfig {
   id: TabId;
   label: string;
+  /** One plain line saying what the tab is for (shown in the sidebar). */
+  hint: string;
   group: TabGroup;
   /** The tab becomes usable once the analysis has reached this stage. */
   availableFrom: AnalysisStage;
@@ -40,28 +42,90 @@ export interface TabConfig {
 
 /** One place for every tab and the rule that decides when it can be used. */
 export const ANALYSIS_TABS: readonly TabConfig[] = [
-  { id: 'overview', label: 'Overview', group: 'explore', availableFrom: GRAPH_DATA_STAGE },
-  { id: 'files', label: 'Files', group: 'explore', availableFrom: GRAPH_DATA_STAGE },
-  { id: 'search', label: 'Search', group: 'explore', availableFrom: GRAPH_DATA_STAGE },
+  {
+    id: 'overview',
+    label: 'Overview',
+    hint: 'Start here: what this repo is',
+    group: 'explore',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
+  {
+    id: 'files',
+    label: 'Files',
+    hint: 'Browse and read the code',
+    group: 'explore',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
+  {
+    id: 'search',
+    label: 'Search',
+    hint: 'Find text in any file',
+    group: 'explore',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
   {
     id: 'dependencies',
     label: 'Dependencies',
+    hint: 'Packages and imports it uses',
     group: 'understand',
     availableFrom: GRAPH_DATA_STAGE,
   },
   {
     id: 'architecture',
     label: 'Architecture',
+    hint: 'How the folders are organized',
     group: 'understand',
     availableFrom: GRAPH_DATA_STAGE,
   },
-  { id: 'graph', label: 'Graph', group: 'understand', availableFrom: GRAPH_DATA_STAGE },
-  { id: 'flow', label: 'Flow', group: 'understand', availableFrom: GRAPH_DATA_STAGE },
-  { id: 'modules', label: 'Modules', group: 'understand', availableFrom: GRAPH_DATA_STAGE },
-  { id: 'impact', label: 'Impact', group: 'understand', availableFrom: GRAPH_DATA_STAGE },
-  { id: 'ask', label: 'Ask', group: 'learn', availableFrom: EMBEDDINGS_STAGE },
-  { id: 'setup', label: 'Setup', group: 'learn', availableFrom: GRAPH_DATA_STAGE },
-  { id: 'interview', label: 'Interview', group: 'learn', availableFrom: GRAPH_DATA_STAGE },
+  {
+    id: 'graph',
+    label: 'Graph',
+    hint: 'Which files use which',
+    group: 'understand',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
+  {
+    id: 'flow',
+    label: 'Flow',
+    hint: 'Follow the code from where it starts',
+    group: 'understand',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
+  {
+    id: 'modules',
+    label: 'Modules',
+    hint: 'Folders and how they connect',
+    group: 'understand',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
+  {
+    id: 'impact',
+    label: 'Impact',
+    hint: 'What a change would affect',
+    group: 'understand',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
+  {
+    id: 'ask',
+    label: 'Ask',
+    hint: 'Ask questions about the code',
+    group: 'learn',
+    availableFrom: EMBEDDINGS_STAGE,
+  },
+  {
+    id: 'setup',
+    label: 'Setup',
+    hint: 'How to run it on your computer',
+    group: 'learn',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
+  {
+    id: 'interview',
+    label: 'Interview',
+    hint: 'Practice questions about this repo',
+    group: 'learn',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
 ];
 
 export type TabAvailability =

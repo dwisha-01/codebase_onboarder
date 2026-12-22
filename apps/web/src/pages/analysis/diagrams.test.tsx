@@ -77,7 +77,12 @@ describe('GraphTab', () => {
 
     fireEvent.click(within(canvas).getByText('top.ts'));
     const details = await screen.findByRole('complementary', { name: 'Details for src/top.ts' });
-    expect(within(details).getByText('Imported by (fan-in)')).toBeInTheDocument();
+    expect(within(details).getByText('Used by (files that import it)')).toBeInTheDocument();
+    // The legend explains only what this graph shows, in plain words.
+    const legend = screen.getByRole('list', { name: 'Legend' });
+    expect(within(legend).getByText('The file you picked')).toBeInTheDocument();
+    expect(within(legend).getByText('Where the app starts')).toBeInTheDocument();
+    expect(within(legend).getByText(/Imports only types/)).toBeInTheDocument(); // fixture has one
     expect(await within(details).findByText('top')).toBeInTheDocument();
     expect(within(details).getByRole('link', { name: /Show impact/ })).toHaveAttribute(
       'href',

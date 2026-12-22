@@ -29,6 +29,24 @@ import { useFiles, useFileSymbols, useGraph, useRepoName } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const NODE_LIMITS = [150, 300, 600, 1000];
+
+/** Legend entries in plain words, only for what this graph actually shows. */
+function legendItems(graph: GraphResponse, highlighting: boolean) {
+  const items: Parameters<typeof DiagramLegend>[0]['items'] = [];
+  if (graph.nodes.some((n) => n.isEntry))
+    items.push({ tone: 'entry', label: 'Where the app starts' });
+  const loops = graph.nodes.some((n) => n.cycleId !== null);
+  if (loops)
+    items.push({ tone: 'cycle', label: 'Part of an import loop (files importing each other)' });
+  if (highlighting) {
+    items.push({ tone: 'focus', label: 'The file you picked' });
+    items.push({ tone: 'related', label: 'Files it uses, or that use it' });
+  }
+  if (loops) items.push({ tone: 'cycleEdge', label: 'Import that closes a loop' });
+  if (graph.edges.some((e) => e.typeOnly))
+    items.push({ tone: 'typeEdge', label: 'Imports only types (TypeScript), not code' });
+  return items;
+}
 const DEFAULT_MAX_NODES = 300;
 
 function NodeDetails({
@@ -63,11 +81,11 @@ function NodeDetails({
       </div>
       <dl className="grid grid-cols-2 gap-2 text-xs">
         <div>
-          <dt className="text-muted-foreground">Imported by (fan-in)</dt>
+          <dt className="text-muted-foreground">Used by (files that import it)</dt>
           <dd className="text-base font-semibold tabular-nums">{node.fanIn}</dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Imports (fan-out)</dt>
+          <dt className="text-muted-foreground">Uses (files it imports)</dt>
           <dd className="text-base font-semibold tabular-nums">{node.fanOut}</dd>
         </div>
       </dl>
@@ -413,6 +431,11 @@ export function GraphTab({ id }: { id: string }) {
               {note} For the whole repository at once, use the Module Map.
             </p>
           )}
+          <p className="text-muted-foreground text-sm">
+            Each box is a file, and an arrow from one file to another means the first one imports
+            the second. Click a file to highlight what it uses and what uses it; click empty space
+            to clear. Scroll or use + and − to zoom.
+          </p>
           {shown.graph.nodes.length === 0 ? (
             <EmptyState title="No files match these filters">
               {shown.hidden
@@ -424,7 +447,7 @@ export function GraphTab({ id }: { id: string }) {
             <div
               className={cn(
                 'grid gap-3',
-                selected && !clustered && 'lg:grid-cols-[minmax(0,1fr)_320px]',
+                selected && !clustered && 'xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]',
               )}
             >
               <DiagramCanvas
@@ -465,19 +488,8 @@ export function GraphTab({ id }: { id: string }) {
                     ),
                   ].sort()
             }
-            items={[
-              { tone: 'entry', label: 'Entry point' },
-              { tone: 'cycle', label: 'In an import cycle' },
-              { tone: 'focus', label: 'Focused / selected' },
-              { tone: 'related', label: 'Direct import or importer' },
-              { tone: 'cycleEdge', label: 'Import inside a cycle' },
-              { tone: 'typeEdge', label: 'Type-only import' },
-            ]}
+            items={legendItems(shown.graph, !!selected || !!focus)}
           />
-          <p className="text-muted-foreground text-xs">
-            Click a file (or Tab to it and press Enter) to highlight what it imports and what
-            imports it. Use the + and − buttons or the scroll wheel to zoom.
-          </p>
         </>
       )}
     </div>
