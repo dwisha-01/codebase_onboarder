@@ -16,7 +16,7 @@
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "pnpm -r test",
+    "test": "pnpm -r --workspace-concurrency=1 test",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "spike:embeddings": "pnpm --filter @onboarder/api spike:embeddings",
     "models:download": "pnpm --filter @onboarder/api models:download",
