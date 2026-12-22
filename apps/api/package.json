@@ -11,12 +11,14 @@
     "spike:embeddings": "tsx scripts/spike-embeddings.ts",
     "models:download": "tsx scripts/download-models.ts",
     "spike:generation": "tsx scripts/spike-generation.ts",
-    "verify:analysis": "tsx scripts/verify-analysis.ts"
+    "verify:analysis": "tsx scripts/verify-analysis.ts",
+    "retention": "tsx scripts/retention.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.2",
     "@onboarder/shared": "workspace:*",
     "better-sqlite3": "12.11.1",
+    "compression": "1.8.1",
     "express": "5.3.0",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
@@ -24,19 +26,20 @@
     "tree-sitter-go": "0.25.0",
     "tree-sitter-java": "0.23.5",
     "tree-sitter-python": "0.25.0",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
     "web-tree-sitter": "0.27.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",
+    "@types/compression": "^1.8.1",
     "@types/express": "5.0.6",
     "@types/node": "22.20.8",
     "@types/supertest": "7.2.1",
     "cross-env": "10.1.0",
     "pino-pretty": "13.2.0",
     "supertest": "7.3.2",
-    "tsx": "4.23.16",
     "vitest": "5.1.2"
   }
 }

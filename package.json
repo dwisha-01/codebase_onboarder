@@ -20,7 +20,9 @@
     "spike:embeddings": "pnpm --filter @onboarder/api spike:embeddings",
     "models:download": "pnpm --filter @onboarder/api models:download",
     "spike:generation": "pnpm --filter @onboarder/api spike:generation",
-    "verify:analysis": "pnpm --filter @onboarder/api verify:analysis"
+    "verify:analysis": "pnpm --filter @onboarder/api verify:analysis",
+    "retention": "pnpm --filter @onboarder/api retention",
+    "test:e2e": "pnpm --filter @onboarder/web test:e2e"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

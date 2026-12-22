@@ -11,7 +11,7 @@ export class JobQueue {
   private stopped = false;
 
   constructor(
-    private readonly concurrency: number,
+    readonly concurrency: number,
     private readonly runner: JobRunner,
     private readonly onRunnerError: (id: string, error: unknown) => void = () => {},
   ) {

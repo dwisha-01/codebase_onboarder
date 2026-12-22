@@ -71,7 +71,7 @@ describe('POST /api/repositories/analyze', () => {
       .post('/api/repositories/analyze')
       .send({ url: `https://github.com/a/${'b'.repeat(500)}` })
       .expect(413);
-    expect(big.body.error.code).toBe('invalid_body');
+    expect(big.body.error.code).toBe('payload_too_large');
   });
 
   it('returns 503 when git is unavailable (demo mode without git)', async () => {

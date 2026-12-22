@@ -1,14 +1,23 @@
 import { pino, type Logger } from 'pino';
 import type { Config } from './config.js';
+import { REDACTED_PATHS } from './http/security.js';
 
 export type { Logger };
 
 /** Structured JSON logs; pretty-printed only in development on an interactive terminal. */
-export function createLogger(config: Pick<Config, 'env' | 'logLevel'>): Logger {
+export function createLogger(
+  config: Pick<Config, 'env' | 'logLevel'>,
+  destination?: NodeJS.WritableStream,
+): Logger {
   const pretty = config.env === 'development' && process.stdout.isTTY;
-  return pino({
+  const options = {
     level: config.env === 'test' ? 'silent' : config.logLevel,
     base: { service: 'onboarder-api' },
-    ...(pretty ? { transport: { target: 'pino-pretty', options: { colorize: true } } } : {}),
-  });
+    // API keys, cookies and auth headers are replaced with "[Redacted]" in every log line.
+    redact: { paths: REDACTED_PATHS, censor: '[Redacted]' },
+    ...(pretty && !destination
+      ? { transport: { target: 'pino-pretty', options: { colorize: true } } }
+      : {}),
+  };
+  return destination ? pino(options, destination as pino.DestinationStream) : pino(options);
 }

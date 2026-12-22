@@ -25,8 +25,13 @@ const EnvSchema = z.object({
   MODEL_CACHE_DIR: z.string().optional(),
 
   DEMO_MODE: booleanString.default(false),
+  DEMO_REPO_DIR: z.string().optional(),
   GIT_BINARY: z.string().min(1).default('git'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  API_KEY: z
+    .string()
+    .min(16, 'API_KEY must be at least 16 characters (use a long random value).')
+    .optional(),
 
   EMBEDDING_PROVIDER: z.enum(['transformers', 'fake']).default('transformers'),
   EMBEDDING_MODEL_ID: z.string().min(1).default('jinaai/jina-embeddings-v2-base-code'),
@@ -49,6 +54,8 @@ const EnvSchema = z.object({
   CONVERSATION_TTL_HOURS: positiveInt(72),
   GENERATION_TIMEOUT_MS: positiveInt(60_000),
   BODY_LIMIT_BYTES: positiveInt(64 * 1024),
+  /** Which proxies to trust for client IPs (Express "trust proxy"): loopback, uniquelocal, a number of hops... */
+  TRUST_PROXY: z.string().min(1).default('loopback'),
   RATE_LIMIT_ANALYZE_PER_HOUR: positiveInt(20),
   RATE_LIMIT_ASK_PER_MINUTE: positiveInt(20),
   FILE_VIEW_MAX_BYTES: positiveInt(1 * MB),
@@ -73,7 +80,16 @@ export interface ModelConfig {
 export interface Config {
   env: 'development' | 'test' | 'production';
   platform: PathPlatform;
-  server: { host: string; port: number; corsOrigins: string[]; bodyLimitBytes: number };
+  server: {
+    host: string;
+    port: number;
+    corsOrigins: string[];
+    bodyLimitBytes: number;
+    /** When set, /api requests must send it in the x-api-key header. */
+    apiKey: string | null;
+    /** Express "trust proxy" setting, so rate limits see real client IPs behind a proxy. */
+    trustProxy: string | number;
+  };
   logLevel: z.infer<typeof EnvSchema>['LOG_LEVEL'];
   demoMode: boolean;
   gitBinary: string;
@@ -84,6 +100,8 @@ export interface Config {
     /** Short-lived clones; swept on startup. */
     tempDir: string;
     modelCacheDir: string;
+    /** Bundled sample repository analyzed in DEMO_MODE (no network or git needed). */
+    demoRepoDir: string;
   };
   models: {
     embedding: ModelConfig & { dimensions: number };
@@ -173,6 +191,11 @@ export function loadConfig(
       ? absolute('MODEL_CACHE_DIR', e.MODEL_CACHE_DIR)
       : p.join(dataDir, 'models');
 
+  const demoRepoDir =
+    e.DEMO_REPO_DIR !== undefined
+      ? absolute('DEMO_REPO_DIR', e.DEMO_REPO_DIR)
+      : p.join(repoRoot, 'demo', 'sample-repo');
+
   if (issues.length > 0) throw new ConfigError(issues);
 
   return {
@@ -185,6 +208,8 @@ export function loadConfig(
         .map((origin) => origin.trim())
         .filter(Boolean),
       bodyLimitBytes: e.BODY_LIMIT_BYTES,
+      apiKey: e.API_KEY ?? null,
+      trustProxy: /^\d+$/.test(e.TRUST_PROXY) ? Number(e.TRUST_PROXY) : e.TRUST_PROXY,
     },
     logLevel: e.LOG_LEVEL,
     demoMode: e.DEMO_MODE,
@@ -195,6 +220,7 @@ export function loadConfig(
       reposDir: p.join(dataDir, 'repos'),
       tempDir: p.join(dataDir, 'tmp'),
       modelCacheDir,
+      demoRepoDir,
     },
     models: {
       embedding: {

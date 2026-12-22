@@ -1,3 +1,4 @@
+import compression from 'compression';
 import express, { type Express } from 'express';
 import { pinoHttp } from 'pino-http';
 import { AnalysisReadService } from './analyses/read-service.js';
@@ -13,6 +14,7 @@ import type { Logger } from './logger.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { healthRouter, type HealthDeps } from './http/health.js';
 import { repositoriesRouter } from './http/repositories.js';
+import { cors, REDACTED_PATHS, requireApiKey } from './http/security.js';
 
 export interface AppDeps extends HealthDeps {
   logger: Logger;
@@ -26,11 +28,29 @@ export interface AppDeps extends HealthDeps {
 export function createApp(deps: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.use(pinoHttp({ logger: deps.logger }));
+  app.set('trust proxy', deps.config.server.trustProxy); // real client IPs for rate limits behind a proxy
+  app.use(
+    pinoHttp({ logger: deps.logger, redact: { paths: REDACTED_PATHS, censor: '[Redacted]' } }),
+  );
+  app.use(cors(deps.config.server.corsOrigins));
+  app.use(requireApiKey(deps.config.server.apiKey));
+  app.use(
+    compression({
+      // Never compress Server-Sent Events: gzip buffers output, which would hold back streamed tokens.
+      filter: (req, res) =>
+        !req.path.endsWith('/stream') &&
+        !String(res.getHeader('Content-Type') ?? '').startsWith('text/event-stream') &&
+        compression.filter(req, res),
+    }),
+  );
   app.use(express.json({ limit: deps.config.server.bodyLimitBytes }));
 
   app.use(healthRouter(deps));
-  app.use(repositoriesRouter(deps.analyses));
+  app.use(
+    repositoriesRouter(deps.analyses, {
+      analyzePerHour: deps.config.limits.rateLimitAnalyzePerHour,
+    }),
+  );
   const read = new AnalysisReadService(deps.db, deps.config);
   app.use(analysisReadRouter(read));
   app.use(askIndexRouter(deps.analyses));

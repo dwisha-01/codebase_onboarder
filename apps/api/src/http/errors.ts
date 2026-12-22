@@ -34,7 +34,10 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
       };
     } else if (isBodyParserError(error)) {
       status = error.status;
-      body = { error: { code: 'invalid_body', message: error.message } };
+      body =
+        status === 413
+          ? { error: { code: 'payload_too_large', message: 'The request body is too large.' } }
+          : { error: { code: 'invalid_body', message: error.message } };
     } else {
       status = 500;
       logger.error({ err: error }, 'Unhandled error');

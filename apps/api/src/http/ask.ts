@@ -60,6 +60,8 @@ export function askRouter(
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders();
+    // An immediate comment gets bytes through proxies that wait for the first chunk.
+    res.write(': stream open\n\n');
 
     const signal = disconnectSignal(res);
     const send = (event: AskEvent) => {

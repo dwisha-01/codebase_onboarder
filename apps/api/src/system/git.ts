@@ -22,10 +22,13 @@ export const GIT_MISSING_MESSAGE =
 
 export async function checkGit(
   gitBinary: string,
-  exec: ExecFileFn = defaultExecFile,
+  runFile: ExecFileFn = defaultExecFile,
 ): Promise<GitStatus & { error: string | null }> {
   try {
-    const { stdout } = await exec(gitBinary, ['--version'], { timeout: 10_000, windowsHide: true });
+    const { stdout } = await runFile(gitBinary, ['--version'], {
+      timeout: 10_000,
+      windowsHide: true,
+    });
     const match = /git version (\S+)/.exec(stdout);
     return { ok: true, version: match?.[1] ?? stdout.trim(), error: null };
   } catch (error) {
