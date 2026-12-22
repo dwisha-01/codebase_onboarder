@@ -104,19 +104,17 @@ function TabNav({
     activeRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [active]);
   const base =
-    'inline-flex h-9 items-center rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-(--duration-fast)';
+    'inline-flex h-10 items-center rounded-t-sm px-2.5 text-sm whitespace-nowrap transition-[color,box-shadow] duration-(--duration-fast)';
   return (
     <nav
       aria-label="Analysis sections"
-      className="-mx-4 overflow-x-auto px-4 pb-2 [scrollbar-width:thin]"
+      className="-mx-4 -mb-px overflow-x-auto px-4 [scrollbar-width:thin]"
     >
       <ul className="flex min-w-max items-center gap-1">
         {TAB_GROUPS.map((group, gi) => (
           <li key={group.id} className="flex items-center gap-1">
-            {gi > 0 && <span aria-hidden="true" className="bg-border mx-2 h-5 w-px" />}
-            <span className="text-muted-foreground px-1 text-[0.6875rem] font-semibold tracking-wider uppercase">
-              {group.label}
-            </span>
+            {gi > 0 && <span aria-hidden="true" className="bg-border mx-3 h-4 w-px" />}
+            <span className="text-muted-foreground px-1 text-xs font-medium">{group.label}</span>
             <ul aria-label={group.label} className="flex items-center gap-1">
               {ANALYSIS_TABS.filter((t) => t.group === group.id).map((tab) => {
                 const availability = tabAvailability(tab, stage);
@@ -151,8 +149,8 @@ function TabNav({
                       className={cn(
                         base,
                         isActive
-                          ? 'bg-accent text-accent-foreground font-medium shadow-[inset_0_-2px_0_var(--primary)]'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                          ? 'text-foreground font-semibold shadow-[inset_0_-2px_0_var(--primary)]'
+                          : 'text-muted-foreground hover:text-foreground hover:shadow-[inset_0_-2px_0_var(--border)]',
                       )}
                     >
                       {tab.label}

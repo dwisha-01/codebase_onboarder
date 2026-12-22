@@ -1,17 +1,60 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Compass } from 'lucide-react';
 import { useState } from 'react';
-import { Link, Redirect, Route, Switch } from 'wouter';
+import { DEMO_ANALYSIS_ID } from '@onboarder/shared';
+import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 import { KeyboardShortcuts } from '@/components/keyboard-shortcuts';
+import { LogoMark } from '@/components/logo';
 import { SystemBadge } from '@/components/system-badge';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Toaster } from '@/components/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useHealth } from '@/lib/queries';
+import { cn } from '@/lib/utils';
 import { AnalysisLayout } from '@/pages/analysis/layout';
 import { HomePage } from '@/pages/home';
 import { NotFoundPage } from '@/pages/not-found';
 import { SystemPage } from '@/pages/system';
+
+function HeaderLink({
+  href,
+  match,
+  children,
+}: {
+  href: string;
+  /** Path prefix that also counts as this section (for aria-current). */
+  match?: string;
+  children: React.ReactNode;
+}) {
+  const [location] = useLocation();
+  const active = match ? location.startsWith(match) : location === href;
+  return (
+    <Link
+      href={href}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'flex h-9 items-center rounded-md px-2.5 text-sm font-medium whitespace-nowrap',
+        active ? 'text-foreground bg-muted' : 'text-muted-foreground hover:text-foreground',
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** Only servers started with DEMO_MODE have the bundled example analysis. */
+function DemoLink() {
+  const health = useHealth();
+  if (!health.data?.demoMode) return null;
+  return (
+    <HeaderLink
+      href={`/analysis/${DEMO_ANALYSIS_ID}/overview`}
+      match={`/analysis/${DEMO_ANALYSIS_ID}`}
+    >
+      Example
+    </HeaderLink>
+  );
+}
 
 export function App() {
   const [queryClient] = useState(
@@ -29,21 +72,21 @@ export function App() {
             >
               Skip to content
             </a>
-            <header className="border-b border-border">
-              <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4">
+            <header className="bg-card border-b border-border">
+              <div className="mx-auto flex h-15 max-w-7xl items-center gap-2 px-4">
                 <Link
                   href="/"
-                  className="flex items-center gap-2 rounded font-semibold whitespace-nowrap"
+                  className="mr-2 flex items-center gap-2.5 rounded-md text-[1.0625rem] font-semibold tracking-tight whitespace-nowrap"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="bg-primary text-primary-foreground grid size-7 place-items-center rounded-md"
-                  >
-                    <Compass className="size-4" />
-                  </span>
-                  Codebase Onboarder
+                  <LogoMark className="size-7" />
+                  <span className="hidden sm:inline">Codebase Onboarder</span>
+                  <span className="sr-only sm:hidden">Codebase Onboarder, home</span>
                 </Link>
-                <div className="flex items-center gap-1">
+                <nav aria-label="Main" className="flex items-center gap-1">
+                  <HeaderLink href="/">Analyze a repo</HeaderLink>
+                  <DemoLink />
+                </nav>
+                <div className="ml-auto flex items-center gap-0.5">
                   <SystemBadge />
                   <KeyboardShortcuts />
                   <ThemeToggle />

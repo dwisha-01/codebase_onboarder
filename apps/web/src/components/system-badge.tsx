@@ -2,16 +2,16 @@ import { Link } from 'wouter';
 import { useHealth } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
-/** Small header indicator from /healthz; links to the full status page. */
+/** Header link to the status page, worded for people rather than for the server. */
 export function SystemBadge() {
   const health = useHealth();
   const state = health.isPending ? 'checking' : health.isError ? 'offline' : health.data.status;
   const label = {
     checking: 'Checking…',
-    offline: 'API offline',
-    ok: 'Ready',
-    degraded: 'Partly ready',
-    error: 'Storage error',
+    offline: 'Server offline',
+    ok: 'All set',
+    degraded: 'Optional setup',
+    error: 'Server problem',
   }[state];
   const dot = {
     checking: 'bg-muted-foreground',
@@ -23,11 +23,12 @@ export function SystemBadge() {
   return (
     <Link
       href="/system"
-      className="hover:bg-accent flex items-center gap-1.5 rounded-md px-2 py-1 text-xs"
-      aria-label={`System status: ${label}. Open details.`}
+      className="text-muted-foreground hover:text-foreground hover:bg-muted flex h-9 items-center gap-2 rounded-md px-2.5 text-sm"
+      aria-label={`Status: ${label}. Open the status page.`}
+      title="Status"
     >
       <span className={cn('size-2 rounded-full', dot)} aria-hidden="true" />
-      <span className="text-muted-foreground hidden sm:inline">{label}</span>
+      <span className="hidden md:inline">{label}</span>
     </Link>
   );
 }

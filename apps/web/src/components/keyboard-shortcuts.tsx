@@ -109,9 +109,7 @@ export function KeyboardShortcuts() {
             </Button>
           </div>
           <section className="flex flex-col gap-2">
-            <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-              General
-            </h3>
+            <h3 className="text-muted-foreground text-sm font-medium">General</h3>
             <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
               {GENERAL.map((s) => (
                 <div key={s.label} className="contents">
@@ -126,7 +124,7 @@ export function KeyboardShortcuts() {
             </dl>
           </section>
           <section className="flex flex-col gap-2">
-            <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+            <h3 className="text-muted-foreground text-sm font-medium">
               Go to a tab (in an analysis)
             </h3>
             <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">

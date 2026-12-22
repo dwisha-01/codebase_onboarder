@@ -96,7 +96,7 @@ function NodeDetails({
             kind === 'dependencies' ? 'Imports (shown files)' : 'Imported by (shown files)'
           }
         >
-          <h4 className="text-muted-foreground mb-1.5 text-xs font-medium tracking-wide uppercase">
+          <h4 className="text-muted-foreground mb-1.5 text-sm font-medium">
             {kind === 'dependencies' ? 'Imports' : 'Imported by'} ({near[kind].length} shown)
           </h4>
           <ul className="flex max-h-32 flex-col gap-0.5 overflow-auto">
@@ -112,9 +112,7 @@ function NodeDetails({
         </section>
       ))}
       <section aria-label="Symbols">
-        <h4 className="text-muted-foreground mb-1.5 text-xs font-medium tracking-wide uppercase">
-          Symbols
-        </h4>
+        <h4 className="text-muted-foreground mb-1.5 text-sm font-medium">Symbols</h4>
         {symbols.isPending && <p className="text-muted-foreground text-xs">Loading…</p>}
         {symbols.isError && (
           <p className="text-destructive text-xs">Symbols could not be loaded.</p>

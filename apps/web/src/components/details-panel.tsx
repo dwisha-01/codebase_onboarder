@@ -74,7 +74,7 @@ export function DetailsSection({
 }) {
   return (
     <section aria-label={label} className="flex flex-col gap-1.5">
-      <h4 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{title}</h4>
+      <h4 className="text-muted-foreground text-sm font-medium">{title}</h4>
       {children}
     </section>
   );
