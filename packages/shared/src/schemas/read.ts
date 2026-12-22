@@ -115,6 +115,22 @@ export const OverviewResponseSchema = z.object({
   technologies: z.array(TechnologySignalSchema),
   entryPoints: z.array(EntryPointSchema),
   runSignals: z.array(RunSignalSchema),
+  /** What a newcomer should open first, within the chosen scope. */
+  startHere: z.object({
+    /** Files that the most other files import (static import edges), at most 5. */
+    mostConnected: z.array(
+      z.object({ path: z.string(), fanIn: z.number().int(), fanOut: z.number().int() }),
+    ),
+    /** Detected HTTP endpoints, ordered by file and line, at most 5. */
+    endpoints: z.array(
+      z.object({
+        method: z.string(),
+        route: z.string(),
+        path: z.string(),
+        line: z.number().int(),
+      }),
+    ),
+  }),
   scan: z.object({
     truncatedBy: z.string().nullable(),
     omittedByReason: z.record(z.string(), z.number().int()),

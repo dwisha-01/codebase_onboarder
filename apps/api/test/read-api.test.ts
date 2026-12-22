@@ -101,6 +101,17 @@ describe('GET /api/repositories and /overview', () => {
       },
     ]);
     expect(body.technologies.map((t) => t.name)).toContain('Express');
+    // Start here: imported-by counts come from internal edges inside the scope.
+    expect(body.startHere.mostConnected.length).toBeGreaterThan(0);
+    expect(body.startHere.mostConnected.length).toBeLessThanOrEqual(5);
+    const fanIns = body.startHere.mostConnected.map((f) => f.fanIn);
+    expect(fanIns).toEqual([...fanIns].sort((a, b) => b - a));
+    expect(fanIns.every((n) => n > 0)).toBe(true);
+    expect(body.startHere.endpoints).toHaveLength(1);
+    expect(body.startHere.endpoints[0]).toMatchObject({
+      path: expect.any(String),
+      line: expect.any(Number),
+    });
     expect(body.summary).toContain('acme/fixture is mainly TypeScript');
   });
 

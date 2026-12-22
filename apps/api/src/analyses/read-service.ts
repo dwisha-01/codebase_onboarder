@@ -261,6 +261,27 @@ export class AnalysisReadService {
           .join(', ')}.`,
       );
 
+    const fanIn = new Map<string, number>();
+    const fanOut = new Map<string, number>();
+    for (const e of edges) {
+      if (!scopePaths.has(e.source) || !scopePaths.has(e.target) || e.source === e.target) continue;
+      fanIn.set(e.target, (fanIn.get(e.target) ?? 0) + 1);
+      fanOut.set(e.source, (fanOut.get(e.source) ?? 0) + 1);
+    }
+    const mostConnected = [...fanIn.entries()]
+      .map(([path, n]) => ({ path, fanIn: n, fanOut: fanOut.get(path) ?? 0 }))
+      .sort((a, b) => b.fanIn - a.fanIn || b.fanOut - a.fanOut || (a.path < b.path ? -1 : 1))
+      .slice(0, 5);
+    const startEndpoints = (
+      this.db
+        .prepare(
+          'SELECT method, route, path, line FROM endpoints WHERE analysis_id = ? ORDER BY path, line',
+        )
+        .all(id) as { method: string; route: string; path: string; line: number }[]
+    )
+      .filter((e) => scopePaths.has(e.path))
+      .slice(0, 5);
+
     const kindCounts = new Map<FileKind, number>();
     for (const f of inScope) kindCounts.set(f.kind, (kindCounts.get(f.kind) ?? 0) + 1);
     const roleCounts = new Map<string, number>();
@@ -293,6 +314,7 @@ export class AnalysisReadService {
       languages,
       technologies: architecture.technologies,
       entryPoints,
+      startHere: { mostConnected, endpoints: startEndpoints },
       runSignals: this.db
         .prepare(
           'SELECT kind, name, value, path, line FROM run_signals WHERE analysis_id = ? ORDER BY kind, path, line',
