@@ -97,3 +97,30 @@ test('setup guide: steps with evidence, OS switch and Markdown download', async 
   );
   expect(errors).toEqual([]);
 });
+
+test('interview review: talking points, grouped questions with evidence, Markdown', async ({
+  page,
+}) => {
+  const errors = watchErrors(page);
+  await page.goto(`${demo}/interview`);
+  await expect(page.getByText(/generated from static evidence/)).toBeVisible();
+  await expect(page.getByLabel('Talking points', { exact: true })).toContainText(
+    'A small REST API for personal notes',
+  );
+  const security = page.getByRole('region', { name: 'Security' });
+  await security.locator('summary').first().click();
+  await expect(
+    security.getByRole('link', { name: /src\/middleware\/auth\.ts:\d+/ }).first(),
+  ).toBeVisible();
+  // Polishing works without a real model: every question keeps an evidence-based wording.
+  await page.getByRole('button', { name: /Polish wording/ }).click();
+  await expect(page.getByText(/questions polished|model is not available/)).toBeVisible({
+    timeout: 30_000,
+  });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download as Markdown' }).click();
+  expect((await download).suggestedFilename()).toBe(
+    'codebase-onboarder-demo-notes-api-interview.md',
+  );
+  expect(errors).toEqual([]);
+});

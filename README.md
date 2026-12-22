@@ -22,6 +22,11 @@ proven runtime behavior.
   the code), ports and required services, each step marked "backed by evidence" (file and line) or "inferred".
   Windows/macOS/Linux commands, copy buttons, Markdown download, a "likely to break" list, and a labeled
   Dockerfile/compose suggestion when the repository has none.
+- **Interview review**: questions an interviewer could ask about the project, in six groups (architecture, design
+  decisions, scaling and reliability, testing, security, explain this file), each with why it is asked, an answer
+  outline and file/line evidence, plus one-page talking points (what it does, stack, three strengths and three
+  weaknesses with evidence). Built from static evidence without a model; the local model can optionally polish the
+  wording, and any wording that fails the evidence check falls back to the template.
 - **Symbol-level change impact**: select an exported symbol in the Files viewer to see every line that references
   it, direct and transitive dependents (depth 1-10), a safety hint (dependents, tests, entry point, HTTP endpoints)
   and an impact graph you can export. Follows renamed imports, default exports and re-export chains.
@@ -147,6 +152,10 @@ model numbers.
   and .env examples, or are marked "inferred". Supported stacks: Node (npm, pnpm, yarn, bun), Python (pip, Poetry,
   Pipenv, uv), Java (Maven, Gradle), Go and Docker. Version checks understand common range syntax only; anything
   else is left unchecked rather than guessed.
+- **Interview questions come from evidence, not intent.** They describe what the files show (structure, imports,
+  tests, security-related names), not why the author made each choice. Security questions are based on keyword
+  matches, so they can point at harmless code; a literal value assigned to a secret-like name is reported by line
+  without repeating the value.
 - **No runtime proof.** Nothing is executed, so graphs, flows and impact show detected static relationships, not
   what happens at runtime. Tests are listed, not run.
 - **Keyword-only test code.** Test files are not embedded, so Ask finds them through keyword matches only.
