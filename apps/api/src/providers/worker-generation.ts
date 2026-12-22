@@ -1,3 +1,4 @@
+import { tsxImportArgv } from '../lib/tsx-loader.js';
 import { Worker } from 'node:worker_threads';
 import {
   GenerationBusyError,
@@ -60,7 +61,7 @@ export class WorkerGenerationProvider implements GenerationProvider {
     const isTs = this.options.workerUrl.pathname.endsWith('.ts');
     const worker = new Worker(this.options.workerUrl, {
       workerData: this.options.workerData,
-      execArgv: isTs ? ['--import', import.meta.resolve('tsx')] : [],
+      execArgv: isTs ? tsxImportArgv() : [],
     });
     worker.on('message', (message: WorkerResponse) => this.handlers.get(message.id)?.(message));
     const crash = (error: Error) => {

@@ -1,8 +1,14 @@
 import { Worker } from 'node:worker_threads';
+import { tsxImportArgv } from '../../lib/tsx-loader.js';
 import type { ParsedFile } from '../types.js';
 import { parseScriptBatch } from './index.js';
 import type { ScriptWorkerRequest, ScriptWorkerResponse } from './script-worker.js';
 import type { SourceInput } from './typescript.js';
+
+/** A worker could not start, crashed or was closed: not a parse error, so the batch can be retried. */
+export class ParserWorkerError extends Error {
+  override name = 'ParserWorkerError';
+}
 
 /** Parses TypeScript/JavaScript batches; `close` must be called when the analysis is done. */
 export interface ScriptParser {
@@ -26,7 +32,7 @@ export function inlineScriptParser(): ScriptParser {
 export function workerScriptParser(size: number): ScriptParser {
   const ext = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
   const workerUrl = new URL(`./script-worker.${ext}`, import.meta.url);
-  const execArgv = ext === 'ts' ? ['--import', import.meta.resolve('tsx')] : [];
+  const execArgv = ext === 'ts' ? tsxImportArgv() : [];
 
   interface Task {
     request: ScriptWorkerRequest;
@@ -47,7 +53,7 @@ export function workerScriptParser(size: number): ScriptParser {
       running.delete(worker);
       if (task) {
         if (response.ok) task.resolve(new Map(response.results));
-        else task.reject(new Error(response.error));
+        else task.reject(new Error(response.error)); // a real parse error, same as inline
       }
       idle.push(worker);
       pump();
@@ -58,12 +64,12 @@ export function workerScriptParser(size: number): ScriptParser {
       all.splice(all.indexOf(worker), 1);
       const at = idle.indexOf(worker);
       if (at !== -1) idle.splice(at, 1);
-      task?.reject(error);
+      task?.reject(new ParserWorkerError(`Parser worker failed: ${error.message}`));
       pump();
     };
     worker.on('error', crash);
     worker.on('exit', (code) => {
-      if (!closed) crash(new Error(`The parser worker exited (code ${code}).`));
+      if (!closed) crash(new Error(`exited with code ${code}`));
     });
     all.push(worker);
     return worker;
@@ -81,7 +87,7 @@ export function workerScriptParser(size: number): ScriptParser {
 
   return {
     parse(inputs) {
-      if (closed) return Promise.reject(new Error('The parser pool is closed.'));
+      if (closed) return Promise.reject(new ParserWorkerError('The parser pool is closed.'));
       return new Promise((resolve, reject) => {
         queue.push({ request: { id: nextId++, inputs }, resolve, reject });
         pump();
@@ -89,10 +95,35 @@ export function workerScriptParser(size: number): ScriptParser {
     },
     async close() {
       closed = true;
-      for (const task of queue.splice(0)) task.reject(new Error('The parser pool was closed.'));
-      for (const task of running.values()) task.reject(new Error('The parser pool was closed.'));
+      for (const task of queue.splice(0))
+        task.reject(new ParserWorkerError('The parser pool was closed.'));
+      for (const task of running.values())
+        task.reject(new ParserWorkerError('The parser pool was closed.'));
       running.clear();
       await Promise.all(all.splice(0).map((worker) => worker.terminate()));
     },
+  };
+}
+
+/**
+ * Falls back to parsing on the calling thread when a worker fails (it could not start, crashed or
+ * exited). Parse errors reported by a working worker are passed on unchanged, exactly as inline
+ * parsing would throw them, so results never depend on whether a worker was available.
+ */
+export function withInlineFallback(
+  parser: ScriptParser,
+  onFallback: (error: Error) => void = () => {},
+): ScriptParser {
+  return {
+    async parse(inputs) {
+      try {
+        return await parser.parse(inputs);
+      } catch (error) {
+        if (!(error instanceof ParserWorkerError)) throw error;
+        onFallback(error);
+        return parseScriptBatch(inputs);
+      }
+    },
+    close: () => parser.close(),
   };
 }

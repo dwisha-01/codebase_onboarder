@@ -144,6 +144,8 @@ export async function runAnalysis(
       manifests,
       signal,
       parseWorkers: config.limits.analyzeWorkers,
+      onWorkerFallback: (error) =>
+        log.warn({ err: error }, 'parser worker failed; parsing this batch on the main thread'),
       onProgress: (done, total) =>
         store.setProgress(
           id,

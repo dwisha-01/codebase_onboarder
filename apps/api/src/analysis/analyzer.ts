@@ -1,7 +1,11 @@
 import type { FileKind } from '../ingestion/languages.js';
 import type { ParsedManifest } from '../ingestion/manifests.js';
 import { parseOtherFile, usesTypeScriptParser } from './parsers/index.js';
-import { inlineScriptParser, workerScriptParser } from './parsers/script-pool.js';
+import {
+  inlineScriptParser,
+  withInlineFallback,
+  workerScriptParser,
+} from './parsers/script-pool.js';
 import { hasLexicalSupport } from './parsers/lexical.js';
 import { ImportResolver } from './resolver.js';
 import { extractRunSignals, isRunSignalSource, type RunSignal } from './run-signals.js';
@@ -31,6 +35,8 @@ export interface AnalyzeInput {
   onProgress?: (done: number, total: number) => void;
   /** Worker threads for TypeScript/JavaScript parsing (ANALYZE_WORKERS); 1 parses inline. */
   parseWorkers?: number;
+  /** Called when a parser worker failed and a batch was parsed inline instead. */
+  onWorkerFallback?: (error: Error) => void;
 }
 
 export type FileAnalysisStatus = 'parsed' | 'partial' | 'skipped' | 'error';
@@ -126,7 +132,10 @@ export async function analyzeRepository(input: AnalyzeInput): Promise<AnalysisOu
   // Batches are independent, so a worker pool changes wall time only. One batch is not worth
   // starting a worker for.
   const workers = Math.min(input.parseWorkers ?? 1, batches.length);
-  const parser = workers > 1 ? workerScriptParser(workers) : inlineScriptParser();
+  const parser =
+    workers > 1
+      ? withInlineFallback(workerScriptParser(workers), (error) => input.onWorkerFallback?.(error))
+      : inlineScriptParser();
   // Reads run ahead of parsing by a bounded window, so memory stays bounded on large repositories.
   const lookahead = workers > 1 ? workers * 2 : 1;
   const started: {
