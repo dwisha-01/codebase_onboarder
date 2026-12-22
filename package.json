@@ -22,7 +22,8 @@
     "spike:generation": "pnpm --filter @onboarder/api spike:generation",
     "verify:analysis": "pnpm --filter @onboarder/api verify:analysis",
     "retention": "pnpm --filter @onboarder/api retention",
-    "test:e2e": "pnpm --filter @onboarder/web test:e2e"
+    "test:e2e": "pnpm --filter @onboarder/web test:e2e",
+    "bench": "pnpm --filter @onboarder/api bench"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
