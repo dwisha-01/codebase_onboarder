@@ -48,6 +48,7 @@ interface IndexRow {
   chunks: number;
   embedded: number;
   reused_from_cache: number;
+  keyword_only: number;
   reason_code: string | null;
   reason_message: string | null;
   fix_command: string | null;
@@ -202,6 +203,7 @@ export class IndexStore {
       chunks?: number;
       embedded?: number;
       reused?: number;
+      keywordOnly?: number;
       model?: string | null;
       reason?: IndexReason | null;
     } = {},
@@ -210,8 +212,8 @@ export class IndexStore {
     this.db
       .prepare(
         `INSERT OR REPLACE INTO ask_index
-         (analysis_id, state, embedding_model, chunks, embedded, reused_from_cache, reason_code, reason_message, fix_command, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (analysis_id, state, embedding_model, chunks, embedded, reused_from_cache, keyword_only, reason_code, reason_message, fix_command, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -220,6 +222,7 @@ export class IndexStore {
         values.chunks ?? current?.chunks ?? 0,
         values.embedded ?? current?.embedded ?? 0,
         values.reused ?? current?.reused_from_cache ?? 0,
+        values.keywordOnly ?? current?.keyword_only ?? 0,
         values.reason?.code ?? null,
         values.reason?.message ?? null,
         values.reason?.fixCommand ?? null,
@@ -240,6 +243,7 @@ export class IndexStore {
         state: 'pending',
         chunks: 0,
         embedded: 0,
+        keywordOnly: 0,
         reusedFromCache: 0,
         embeddingModel: null,
         reason: null,
@@ -251,6 +255,7 @@ export class IndexStore {
       state: row.state,
       chunks: row.chunks,
       embedded: row.embedded,
+      keywordOnly: row.keyword_only,
       reusedFromCache: row.reused_from_cache,
       embeddingModel: row.embedding_model,
       reason: row.reason_code

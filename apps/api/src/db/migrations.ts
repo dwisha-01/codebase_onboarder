@@ -324,4 +324,12 @@ export const migrations: Migration[] = [
       );
     `,
   },
+  {
+    version: 7,
+    name: 'keyword-only chunks',
+    sql: `
+      -- Chunks deliberately left without a vector (tests, very short chunks); still in BM25.
+      ALTER TABLE ask_index ADD COLUMN keyword_only INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];

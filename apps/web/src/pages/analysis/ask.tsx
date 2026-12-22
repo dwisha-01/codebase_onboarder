@@ -349,7 +349,8 @@ function IndexGate({ id, children }: { id: string; children: React.ReactNode }) 
       </Card>
     );
   }
-  const percent = data.chunks === 0 ? 0 : Math.round((data.embedded / data.chunks) * 100);
+  const toEmbed = Math.max(0, data.chunks - data.keywordOnly);
+  const percent = toEmbed === 0 ? 0 : Math.min(100, Math.round((data.embedded / toEmbed) * 100));
   return (
     <Card className="max-w-2xl">
       <CardHeader>
@@ -362,8 +363,14 @@ function IndexGate({ id, children }: { id: string; children: React.ReactNode }) 
       <CardContent className="flex flex-col gap-2">
         <Progress value={percent} label="Q&A index progress" />
         <p className="text-muted-foreground text-xs" aria-live="polite">
-          {formatNumber(data.embedded)} of {formatNumber(data.chunks)} chunks embedded
+          {formatNumber(data.embedded)} of {formatNumber(toEmbed)} chunks embedded
         </p>
+        {data.keywordOnly > 0 && (
+          <p className="text-muted-foreground text-xs">
+            {formatNumber(data.keywordOnly)} chunks from tests and tiny files are searched by
+            keyword only, which keeps indexing fast.
+          </p>
+        )}
       </CardContent>
     </Card>
   );

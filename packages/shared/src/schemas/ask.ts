@@ -21,6 +21,8 @@ export const AskIndexStatusSchema = z.object({
   state: AskIndexStateSchema,
   chunks: z.number().int().nonnegative(),
   embedded: z.number().int().nonnegative(),
+  /** Chunks searched by keyword only, without a vector (test code, very short chunks). */
+  keywordOnly: z.number().int().nonnegative(),
   /** Vectors taken from the content-hash cache instead of being recomputed. */
   reusedFromCache: z.number().int().nonnegative(),
   embeddingModel: z.string().nullable(),

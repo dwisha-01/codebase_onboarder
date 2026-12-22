@@ -112,11 +112,17 @@ describe('chunking and embedding stages', () => {
       .get(id) as { n: number };
     expect(searchRows.n).toBe(chunks.length);
 
+    // Tiny single-chunk files (src/math.ts, package.json, README.md here) are keyword-only.
+    const keywordOnly = chunks.filter((c) =>
+      ['src/math.ts', 'package.json', 'README.md'].includes(c.path),
+    );
+    const embeddedChunks = chunks.filter((c) => !keywordOnly.includes(c));
     const res = await request(ctx.app).get(`/api/repositories/${id}/ask-index`).expect(200);
     expect(res.body).toMatchObject({
       state: 'ready',
       chunks: chunks.length,
-      embedded: new Set(chunks.map((c) => c.contentHash)).size,
+      keywordOnly: keywordOnly.length,
+      embedded: new Set(embeddedChunks.map((c) => c.contentHash)).size,
       reusedFromCache: 0,
       embeddingModel: 'fake:trigram:64',
       reason: null,
@@ -142,7 +148,10 @@ describe('chunking and embedding stages', () => {
     // Another model never reuses these vectors.
     const rows = ctx.db.prepare('SELECT DISTINCT model_id FROM embedding_cache').all();
     expect(rows).toEqual([{ model_id: 'fake:counting:64' }]);
-    expect(ctx.analyses.indexes.missingHashes(second, 'other-model:q8').length).toBe(embeddedFirst);
+    const allHashes = new Set(ctx.analyses.indexes.chunks(second).map((c) => c.contentHash));
+    expect(ctx.analyses.indexes.missingHashes(second, 'other-model:q8').length).toBe(
+      allHashes.size,
+    );
   });
 
   it('keeps the dashboard when the embedding model is missing, then builds the index once it exists', async () => {
@@ -305,5 +314,44 @@ describe('index helpers', () => {
     expect(splitIdentifier('HTTPServer')).toBe('HTTP Server');
     expect(searchableText('saveUser(x)')).toBe('saveUser(x)\nsave User');
     expect(searchableText('plain words only')).toBe('plain words only');
+  });
+});
+
+describe('keyword-only chunks', () => {
+  it('skips vectors for test code and tiny files but keeps them searchable by keyword', async () => {
+    const files = {
+      'src/orders.ts':
+        'export function placeOrder(customer: string, items: string[]) {\n  const total = items.length * 10;\n  return { customer, items, total, status: "placed" };\n}\n',
+      'src/index.ts': "export * from './orders';\n",
+      'test/orders.test.ts':
+        "import { placeOrder } from '../src/orders';\ndescribe('placeOrder', () => {\n  it('totals the items for a customer order', () => {\n    expect(placeOrder('ann', ['a', 'b']).total).toBe(20);\n  });\n});\n",
+    };
+    const provider = new CountingProvider();
+    const repo = createFixtureRepo(files);
+    const ctx = createTestContext({
+      cloneUrlFor: () => repo.url,
+      env: { EMBEDDING_DIMENSIONS: '64' },
+      embedding: provider,
+      embeddingStatus: () => present,
+    });
+    contexts.push(ctx);
+    const id = ctx.analyses.submit({ url: 'https://github.com/acme/orders' });
+    await ctx.analyses.queue.onIdle();
+    expect(ctx.analyses.status(id)?.stage).toBe('ready');
+
+    expect(provider.texts.some((t) => t.includes('placeOrder(customer'))).toBe(true);
+    expect(provider.texts.some((t) => t.includes('describe('))).toBe(false);
+    expect(provider.texts.some((t) => t.includes("export * from './orders'"))).toBe(false);
+    const status = ctx.analyses.indexes.status(id);
+    expect(status.keywordOnly).toBe(2);
+    expect(status.state).toBe('ready');
+
+    const search = await request(ctx.app)
+      .get(`/api/repositories/${id}/semantic-search`)
+      .query({ q: 'totals the items for a customer order' })
+      .expect(200);
+    const hit = search.body.results.find((r: { path: string }) => r.path === 'test/orders.test.ts');
+    expect(hit).toMatchObject({ vectorRank: null });
+    expect(hit.keywordRank).not.toBeNull();
   });
 });

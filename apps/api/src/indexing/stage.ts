@@ -2,6 +2,7 @@ import type { FileKind, ModelStatus } from '@onboarder/shared';
 import type { Db } from '../db/database.js';
 import type { EmbeddingProvider } from '../providers/embedding.js';
 import { chunkFile, isChunkable, type Chunk, type ChunkSymbol } from './chunker.js';
+import { isKeywordOnly } from './embed-policy.js';
 import { embeddingText, IndexStore } from './index-store.js';
 
 export interface ChunkingFile {
@@ -123,14 +124,31 @@ export async function runEmbeddingStage(
     return { state: 'unavailable', code: 'embedding_model_missing', message };
   }
 
-  const total = store.distinctHashCount(id);
-  const missing = new Set(store.missingHashes(id, provider.id));
+  // Test code and tiny files are keyword-only (see embed-policy.ts).
+  const kinds = new Map(
+    (
+      db.prepare('SELECT path, kind FROM files WHERE analysis_id = ?').all(id) as {
+        path: string;
+        kind: string;
+      }[]
+    ).map((f) => [f.path, f.kind]),
+  );
+  const chunks = store.chunks(id);
+  const perFile = new Map<string, number>();
+  for (const c of chunks) perFile.set(c.path, (perFile.get(c.path) ?? 0) + 1);
+  const toEmbed = chunks.filter(
+    (c) => !isKeywordOnly(c, kinds.get(c.path) ?? 'source', perFile.get(c.path)!),
+  );
+  const keywordOnly = chunks.length - toEmbed.length;
+  const wanted = new Set(toEmbed.map((c) => c.contentHash));
+  const total = wanted.size;
+  const missing = new Set(store.missingHashes(id, provider.id).filter((h) => wanted.has(h)));
   const reused = total - missing.size;
-  store.setState(id, 'indexing', { model: provider.id, embedded: reused, reused });
+  store.setState(id, 'indexing', { model: provider.id, embedded: reused, reused, keywordOnly });
 
   // One representative text per missing hash.
   const pending: { hash: string; text: string }[] = [];
-  for (const chunk of store.chunks(id)) {
+  for (const chunk of toEmbed) {
     if (!missing.has(chunk.contentHash)) continue;
     missing.delete(chunk.contentHash);
     pending.push({ hash: chunk.contentHash, text: embeddingText(chunk) });

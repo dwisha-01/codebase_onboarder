@@ -157,6 +157,7 @@ const indexReady = {
   state: 'ready',
   chunks: 10,
   embedded: 10,
+  keywordOnly: 0,
   reusedFromCache: 0,
   embeddingModel: 'fake',
   reason: null,
