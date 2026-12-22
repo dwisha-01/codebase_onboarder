@@ -2,58 +2,18 @@
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --success: oklch(0.6 0.15 150);
-  --warning: oklch(0.75 0.15 75);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-}
-
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --success: oklch(0.7 0.15 150);
-  --warning: oklch(0.8 0.15 80);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-}
-
+/*
+ * Every color, size, radius, shadow and duration comes from src/design/tokens.ts, which injects
+ * them as CSS variables (light and dark). This file only maps them to Tailwind utilities and sets
+ * base styles; do not add literal colors here or in components.
+ */
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -62,108 +22,128 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-link: var(--link);
+  --color-code-bg: var(--code-bg);
+  --color-highlight: var(--highlight);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-strong: var(--success-strong);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-strong: var(--warning-strong);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-strong: var(--danger-strong);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-strong: var(--info-strong);
+  --color-note: var(--note);
+  --color-note-border: var(--note-border);
+  --color-note-foreground: var(--note-foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+}
+
+/* Registers the `text-display` utility; its real value comes from the tokens. */
+@theme {
+  --text-display: 3rem;
+  --text-display--line-height: 1.1;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+  }
+  html {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
   }
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--font-mono);
+  }
+  /* One visible focus ring for everything keyboard-focusable. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 25%, transparent);
   }
 }
 
-/* Syntax highlighting (highlight.js classes), tuned for contrast in both themes. */
+/* Respect "reduce motion": no animations, transitions or smooth scrolling. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Syntax highlighting (highlight.js classes); colors are tokens checked for contrast. */
 .hl .hljs-comment,
 .hl .hljs-quote {
-  color: oklch(0.55 0.02 250);
+  color: var(--syntax-comment);
   font-style: italic;
 }
 .hl .hljs-keyword,
 .hl .hljs-selector-tag,
 .hl .hljs-meta .hljs-keyword,
 .hl .hljs-doctag {
-  color: oklch(0.5 0.2 300);
+  color: var(--syntax-keyword);
 }
 .hl .hljs-string,
 .hl .hljs-regexp,
 .hl .hljs-addition {
-  color: oklch(0.5 0.14 150);
+  color: var(--syntax-string);
 }
 .hl .hljs-number,
 .hl .hljs-literal,
 .hl .hljs-symbol,
 .hl .hljs-bullet {
-  color: oklch(0.55 0.15 45);
+  color: var(--syntax-number);
 }
 .hl .hljs-title,
 .hl .hljs-title.function_,
 .hl .hljs-section {
-  color: oklch(0.5 0.15 250);
+  color: var(--syntax-title);
 }
 .hl .hljs-type,
 .hl .hljs-built_in,
 .hl .hljs-title.class_ {
-  color: oklch(0.52 0.13 200);
+  color: var(--syntax-type);
 }
 .hl .hljs-attr,
 .hl .hljs-attribute,
 .hl .hljs-variable,
 .hl .hljs-template-variable,
 .hl .hljs-property {
-  color: oklch(0.5 0.12 20);
+  color: var(--syntax-attr);
 }
 .hl .hljs-meta,
 .hl .hljs-deletion {
-  color: oklch(0.55 0.15 25);
-}
-.dark .hl .hljs-comment,
-.dark .hl .hljs-quote {
-  color: oklch(0.65 0.02 250);
-}
-.dark .hl .hljs-keyword,
-.dark .hl .hljs-selector-tag,
-.dark .hl .hljs-meta .hljs-keyword,
-.dark .hl .hljs-doctag {
-  color: oklch(0.78 0.13 300);
-}
-.dark .hl .hljs-string,
-.dark .hl .hljs-regexp,
-.dark .hl .hljs-addition {
-  color: oklch(0.8 0.13 150);
-}
-.dark .hl .hljs-number,
-.dark .hl .hljs-literal,
-.dark .hl .hljs-symbol,
-.dark .hl .hljs-bullet {
-  color: oklch(0.82 0.12 60);
-}
-.dark .hl .hljs-title,
-.dark .hl .hljs-title.function_,
-.dark .hl .hljs-section {
-  color: oklch(0.8 0.11 250);
-}
-.dark .hl .hljs-type,
-.dark .hl .hljs-built_in,
-.dark .hl .hljs-title.class_ {
-  color: oklch(0.82 0.1 200);
-}
-.dark .hl .hljs-attr,
-.dark .hl .hljs-attribute,
-.dark .hl .hljs-variable,
-.dark .hl .hljs-template-variable,
-.dark .hl .hljs-property {
-  color: oklch(0.8 0.1 30);
-}
-.dark .hl .hljs-meta,
-.dark .hl .hljs-deletion {
-  color: oklch(0.78 0.12 25);
+  color: var(--syntax-meta);
 }
 .hl .hljs-emphasis {
   font-style: italic;
@@ -172,16 +152,54 @@
   font-weight: 600;
 }
 
-/* Diagrams: far zoomed out, node text is unreadable; skip painting it (see DiagramCanvas). */
+/* Toasts slide in; reduced motion turns this off (see above). */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Diagrams: zoomed out, labels are counter-scaled (--label-scale, set by DiagramCanvas) so they
+   keep a readable size on screen; secondary text, edge labels and arrowheads are skipped. */
 .diagram-canvas[data-zoom='far'] .diagram-text,
+.diagram-canvas[data-zoom='tiny'] .diagram-text,
 .diagram-canvas[data-zoom='far'] .react-flow__edge-text,
-.diagram-canvas[data-zoom='far'] .react-flow__edge-textbg {
+.diagram-canvas[data-zoom='far'] .react-flow__edge-textbg,
+.diagram-canvas[data-zoom='tiny'] .react-flow__edge-text,
+.diagram-canvas[data-zoom='tiny'] .react-flow__edge-textbg {
   visibility: hidden;
 }
-.diagram-canvas[data-zoom='far'] .react-flow__edge-path {
+.diagram-canvas[data-zoom='far'] .react-flow__edge-path,
+.diagram-canvas[data-zoom='tiny'] .react-flow__edge-path {
   marker-end: none;
   stroke-dasharray: none;
 }
-.diagram-canvas[data-zoom='far'] .react-flow__node > div {
+.diagram-canvas[data-zoom='far'] .react-flow__node,
+.diagram-canvas[data-zoom='tiny'] .react-flow__node {
+  overflow: visible;
+}
+.diagram-canvas[data-zoom='far'] .diagram-node,
+.diagram-canvas[data-zoom='tiny'] .diagram-node {
   box-shadow: none;
+}
+.diagram-canvas[data-zoom='far'] .diagram-label,
+.diagram-canvas[data-zoom='tiny'] .diagram-node[data-key='true'] .diagram-label {
+  position: relative;
+  z-index: 1;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+  transform: scale(var(--label-scale, 1));
+  transform-origin: left center;
+  padding: 0 0.25em;
+  border-radius: 0.25em;
+  background: color-mix(in srgb, var(--background) 85%, transparent);
+}
+.diagram-canvas[data-zoom='tiny'] .diagram-node:not([data-key='true']) .diagram-label {
+  visibility: hidden;
+}
+/* Keep the selected node's label above its neighbours. */
+.diagram-canvas .react-flow__node.selected {
+  z-index: 10 !important;
 }
