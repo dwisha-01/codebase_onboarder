@@ -117,6 +117,9 @@ export function classifyCloneFailure(stderr: string, ref: string | null): CloneE
   return new CloneError('clone_failed', `git clone failed: ${tail || 'no error output'}`);
 }
 
+/** How long a stopped clone may wait for git to exit before it reports the stop anyway. */
+const STOP_GRACE_MS = 5_000;
+
 export async function cloneRepository(options: CloneOptions): Promise<CloneResult> {
   const env = gitEnvironment();
   const args = buildCloneArgs(
@@ -148,10 +151,19 @@ export async function cloneRepository(options: CloneOptions): Promise<CloneResul
       if (stderr.length < 64 * 1024) stderr += chunk;
     });
 
+    let stopGrace: ReturnType<typeof setTimeout> | undefined;
     const stop = (reason: CloneError) => {
       if (stopReason) return;
       stopReason = reason;
       killProcessTree(child);
+      // 'close' waits for every process holding git's stderr. A helper the kill missed (on
+      // Windows, taskkill can miss one that starts at that moment) would keep it open, so a
+      // stopped clone also finishes when git exits, or after a short grace period at the latest.
+      stopGrace = setTimeout(() => finishStopped(), STOP_GRACE_MS);
+    };
+    const finishStopped = () => {
+      child.stderr?.destroy();
+      if (stopReason) finish(stopReason);
     };
 
     const timeout = setTimeout(
@@ -182,6 +194,7 @@ export async function cloneRepository(options: CloneOptions): Promise<CloneResul
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      clearTimeout(stopGrace);
       clearInterval(sizeTimer);
       options.signal?.removeEventListener('abort', onAbort);
       if (error) reject(error);
@@ -194,6 +207,9 @@ export async function cloneRepository(options: CloneOptions): Promise<CloneResul
           ? new CloneError('git_unavailable', 'git is not installed or not on PATH.')
           : new CloneError('clone_failed', `Could not start git: ${error.message}`),
       );
+    });
+    child.on('exit', () => {
+      if (stopReason) finishStopped();
     });
     child.on('close', (code) => {
       if (stopReason) finish(stopReason);

@@ -165,6 +165,25 @@ describe('cloneRepository (local fixture repos)', () => {
     });
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'stops on time even when a helper process keeps the output pipe open',
+    async () => {
+      // A fake git that starts a helper in its own session (so the process-group kill misses it,
+      // like a helper Windows' taskkill misses) holding stderr open. Waiting for every pipe to
+      // close would hang until the helper ends; the clone must still stop at its time limit.
+      const dir = makeTempDir();
+      const fakeGit = path.join(dir, 'fake-git');
+      fs.writeFileSync(fakeGit, '#!/bin/sh\nsetsid sleep 20 >&2 &\nexec sleep 20\n', {
+        mode: 0o755,
+      });
+      const started = Date.now();
+      await expect(
+        cloneRepository(options('file:///nowhere', { gitBinary: fakeGit, timeoutMs: 300 })),
+      ).rejects.toMatchObject({ code: 'clone_timeout' });
+      expect(Date.now() - started).toBeLessThan(8_000);
+    },
+  );
+
   it('honours cancellation', async () => {
     const repo = createFixtureRepo({ 'a.txt': 'x' });
     const controller = new AbortController();
