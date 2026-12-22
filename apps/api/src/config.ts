@@ -43,6 +43,11 @@ const EnvSchema = z.object({
   GENERATION_DTYPE: z.string().min(1).default('q4'),
 
   MAX_CONCURRENT_JOBS: positiveInt(2),
+  /**
+   * Worker threads per analysis for TS/JS parsing. Default 1 (inline): on a 2-core machine workers
+   * measured slower (docs/performance.md). Try 4 on a machine with more cores and run pnpm bench.
+   */
+  ANALYZE_WORKERS: z.coerce.number().int().min(1).max(16).default(1),
   CLONE_TIMEOUT_MS: positiveInt(180_000),
   MAX_CLONE_BYTES: positiveInt(500 * MB),
   MAX_FILES: positiveInt(20_000),
@@ -127,6 +132,8 @@ export interface Config {
     /** Chunks kept per analysis for Ask (application code first). */
     maxChunks: number;
     embeddingBatchSize: number;
+    /** Worker threads per analysis for TypeScript/JavaScript parsing (1 = parse inline). */
+    analyzeWorkers: number;
     /** Chunks retrieved per question. */
     askTopK: number;
     /** Evidence budget in generation-model tokens. */
@@ -254,6 +261,7 @@ export function loadConfig(
       graphMaxEdges: e.GRAPH_MAX_EDGES,
       maxChunks: e.MAX_CHUNKS,
       embeddingBatchSize: e.EMBEDDING_BATCH_SIZE,
+      analyzeWorkers: e.ANALYZE_WORKERS,
       askTopK: e.ASK_TOP_K,
       askContextTokens: e.ASK_CONTEXT_TOKENS,
       askMaxNewTokens: e.ASK_MAX_NEW_TOKENS,

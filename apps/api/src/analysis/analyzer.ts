@@ -1,6 +1,7 @@
 import type { FileKind } from '../ingestion/languages.js';
 import type { ParsedManifest } from '../ingestion/manifests.js';
-import { parseOtherFile, parseScriptBatch, usesTypeScriptParser } from './parsers/index.js';
+import { parseOtherFile, usesTypeScriptParser } from './parsers/index.js';
+import { inlineScriptParser, workerScriptParser } from './parsers/script-pool.js';
 import { hasLexicalSupport } from './parsers/lexical.js';
 import { ImportResolver } from './resolver.js';
 import { extractRunSignals, isRunSignalSource, type RunSignal } from './run-signals.js';
@@ -28,6 +29,8 @@ export interface AnalyzeInput {
   manifests: ParsedManifest[];
   signal?: AbortSignal;
   onProgress?: (done: number, total: number) => void;
+  /** Worker threads for TypeScript/JavaScript parsing (ANALYZE_WORKERS); 1 parses inline. */
+  parseWorkers?: number;
 }
 
 export type FileAnalysisStatus = 'parsed' | 'partial' | 'skipped' | 'error';
@@ -117,25 +120,53 @@ export async function analyzeRepository(input: AnalyzeInput): Promise<AnalysisOu
     });
   };
 
-  for (let i = 0; i < scriptFiles.length; i += TS_BATCH_SIZE) {
-    input.signal?.throwIfAborted();
-    const batch = scriptFiles.slice(i, i + TS_BATCH_SIZE);
-    const texts = await Promise.all(
+  const batches: AnalyzerFile[][] = [];
+  for (let i = 0; i < scriptFiles.length; i += TS_BATCH_SIZE)
+    batches.push(scriptFiles.slice(i, i + TS_BATCH_SIZE));
+  // Batches are independent, so a worker pool changes wall time only. One batch is not worth
+  // starting a worker for.
+  const workers = Math.min(input.parseWorkers ?? 1, batches.length);
+  const parser = workers > 1 ? workerScriptParser(workers) : inlineScriptParser();
+  // Reads run ahead of parsing by a bounded window, so memory stays bounded on large repositories.
+  const lookahead = workers > 1 ? workers * 2 : 1;
+  const started: {
+    texts: Promise<{ path: string; text: string }[]>;
+    results: Promise<Map<string, ParsedFile>>;
+  }[] = [];
+  const start = (batch: AnalyzerFile[]) => {
+    const texts = Promise.all(
       batch.map(async (file) => ({ path: file.path, text: await input.readText(file.path) })),
     );
-    try {
-      const results = parseScriptBatch(texts);
-      for (const file of batch) {
-        const result = results.get(file.path);
-        if (result) record(file, result);
-        else fail(file, new Error('parser returned no result'));
+    const results = texts.then((t) => parser.parse(t));
+    // Awaited below in order; these handlers only stop early failures being reported as unhandled.
+    texts.catch(() => {});
+    results.catch(() => {});
+    return { texts, results };
+  };
+  try {
+    for (let b = 0; b < batches.length; b++) {
+      input.signal?.throwIfAborted();
+      for (let n = started.length; n < batches.length && n < b + lookahead; n++)
+        started.push(start(batches[n]!));
+      const batch = batches[b]!;
+      const pending = started[b]!;
+      await pending.texts; // a read failure fails the analysis, as before
+      try {
+        const results = await pending.results;
+        for (const file of batch) {
+          const result = results.get(file.path);
+          if (result) record(file, result);
+          else fail(file, new Error('parser returned no result'));
+        }
+      } catch (error) {
+        batch.forEach((file) => fail(file, error));
       }
-    } catch (error) {
-      batch.forEach((file) => fail(file, error));
+      done += batch.length;
+      input.onProgress?.(done, total);
+      await yieldToEventLoop();
     }
-    done += batch.length;
-    input.onProgress?.(done, total);
-    await yieldToEventLoop();
+  } finally {
+    await parser.close();
   }
 
   for (const file of otherFiles) {

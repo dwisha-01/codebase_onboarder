@@ -35,7 +35,7 @@ export interface PipelineDeps {
   clone?: typeof cloneRepository;
   scan?: typeof scanRepository;
   /** Maps a validated repository to the URL git clones. Tests point this at local fixtures. */
-  cloneUrlFor?: (job: JobRow) => string;
+  cloneUrlFor?: (job: Pick<JobRow, 'repoUrl' | 'requestedRef'>) => string;
   allowedProtocols?: string[];
   embedding: EmbeddingProvider;
   /** Local folder to copy instead of cloning (the bundled demo); null means clone from GitHub. */
@@ -143,6 +143,7 @@ export async function runAnalysis(
       readText: (file) => fs.readFile(safeJoin(filesDir, file), 'utf8'),
       manifests,
       signal,
+      parseWorkers: config.limits.analyzeWorkers,
       onProgress: (done, total) =>
         store.setProgress(
           id,
