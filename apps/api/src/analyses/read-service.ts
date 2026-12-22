@@ -4,8 +4,11 @@ import {
   EXECUTION_FLOW_NOTE,
   graphDataAvailable,
   roleOf,
+  STATIC_REFERENCES_NOTE,
   STATIC_RELATIONSHIPS_NOTE,
+  SYMBOL_IMPACT_BLIND_SPOTS,
   type FileRole,
+  type SymbolImpactResponse,
   type FileSymbolsResponse,
   type FlowResponse,
   type ModulesResponse,
@@ -28,6 +31,7 @@ import type { Db } from '../db/database.js';
 import { flowFrom } from '../graph/flow.js';
 import { impactOf } from '../graph/impact.js';
 import { buildModules } from '../graph/modules.js';
+import { symbolImpact, type SymbolRow } from '../graph/symbol-impact.js';
 import { HttpError } from '../http/errors.js';
 import { safeJoin } from '../ingestion/fs-utils.js';
 import { buildReport, reportFilename } from '../report/report.js';
@@ -803,6 +807,155 @@ export class AnalysisReadService {
     };
   }
 
+  private fileAnalysis(
+    id: string,
+    path: string,
+  ): { language: string | null; parser: string | null } | undefined {
+    return this.db
+      .prepare('SELECT language, parser FROM file_analyses WHERE analysis_id = ? AND path = ?')
+      .get(id, path) as { language: string | null; parser: string | null } | undefined;
+  }
+
+  /** Who uses one symbol, directly and through other symbols (see graph/symbol-impact.ts). */
+  symbolImpact(id: string, path: string, symbol: string, maxDepth: number): SymbolImpactResponse {
+    this.requireReady(id);
+    const file = this.db
+      .prepare('SELECT kind FROM files WHERE analysis_id = ? AND path = ?')
+      .get(id, path);
+    if (!file) throw new HttpError(404, 'file_not_found', 'This file is not part of the analysis.');
+    const symbolRows = (
+      this.db
+        .prepare(
+          'SELECT path, name, kind, start_line, end_line, exported, parent FROM symbols WHERE analysis_id = ?',
+        )
+        .all(id) as {
+        path: string;
+        name: string;
+        kind: string;
+        start_line: number;
+        end_line: number;
+        exported: number;
+        parent: string | null;
+      }[]
+    ).map((r): SymbolRow => ({
+      path: r.path,
+      name: r.name,
+      kind: r.kind,
+      startLine: r.start_line,
+      endLine: r.end_line,
+      exported: r.exported === 1,
+      parent: r.parent,
+    }));
+    // "Cls.method" selects a member; a plain name selects a top-level symbol first.
+    const dot = symbol.lastIndexOf('.');
+    const inFile = symbolRows
+      .filter((s) => s.path === path)
+      .sort((a, b) => a.startLine - b.startLine);
+    const target =
+      inFile.find((s) => s.parent === null && s.name === symbol) ??
+      (dot > 0
+        ? inFile.find((s) => s.parent === symbol.slice(0, dot) && s.name === symbol.slice(dot + 1))
+        : undefined) ??
+      inFile.find((s) => s.name === symbol);
+    if (!target)
+      throw new HttpError(404, 'symbol_not_found', `No symbol "${symbol}" is declared in ${path}.`);
+
+    const analysis = this.fileAnalysis(id, path);
+    const base = {
+      note: STATIC_REFERENCES_NOTE,
+      target: {
+        path,
+        symbol: target.parent ? `${target.parent}.${target.name}` : target.name,
+        kind: target.kind,
+        startLine: target.startLine,
+        endLine: target.endLine,
+        exported: target.exported,
+        language: analysis?.language ?? null,
+        parser: analysis?.parser ?? null,
+      },
+      maxDepth,
+      blindSpots: [...SYMBOL_IMPACT_BLIND_SPOTS],
+    };
+    if (!hasSymbolSupport(analysis?.parser ?? null)) {
+      return {
+        ...base,
+        support: 'file_only',
+        unsupportedReason: `Symbol-level impact is not available for ${analysis?.language ?? 'this language'}: it only gets lexical parsing, which finds declarations and imports but not where names are used. File-level impact (which files import this one) is available.`,
+        references: [],
+        reexportedBy: [],
+        dependents: [],
+        edges: [],
+        moreBeyondMaxDepth: false,
+        truncated: false,
+        safety: null,
+      };
+    }
+
+    const nodes = this.nodes(id);
+    const files = new Map(
+      (
+        this.db.prepare('SELECT path, kind FROM files WHERE analysis_id = ?').all(id) as {
+          path: string;
+          kind: string;
+        }[]
+      ).map((f) => [f.path, { kind: f.kind, isEntry: false, entryReasons: [] as string[] }]),
+    );
+    for (const n of nodes) {
+      const info = files.get(n.path);
+      if (info && n.is_entry === 1) {
+        info.isEntry = true;
+        info.entryReasons = JSON.parse(n.entry_reasons_json) as string[];
+      }
+    }
+    const result = symbolImpact({
+      target,
+      symbols: symbolRows,
+      crossFileRefs: this.db
+        .prepare(
+          `SELECT source_file AS sourceFile, source_line AS sourceLine, local_name AS localName, member,
+                  target_file AS targetFile, target_symbol AS targetSymbol
+             FROM symbol_references
+            WHERE analysis_id = ? AND target_file IS NOT NULL AND target_symbol IS NOT NULL`,
+        )
+        .all(id) as Parameters<typeof symbolImpact>[0]['crossFileRefs'],
+      localRefs: this.db
+        .prepare(
+          `SELECT path, name, line FROM identifier_references WHERE analysis_id = ? AND binding = 'local'`,
+        )
+        .all(id) as Parameters<typeof symbolImpact>[0]['localRefs'],
+      endpoints: this.db
+        .prepare('SELECT path, line, method, route, handler FROM endpoints WHERE analysis_id = ?')
+        .all(id) as Parameters<typeof symbolImpact>[0]['endpoints'],
+      files,
+      maxDepth,
+    });
+    return {
+      ...base,
+      support: 'symbol',
+      unsupportedReason: null,
+      reexportedBy: this.reexportersOf(id, path, target.parent ? null : target.name),
+      ...result,
+    };
+  }
+
+  /** Files that re-export `name` from `path` by name or with `export *` (barrels). */
+  private reexportersOf(
+    id: string,
+    path: string,
+    name: string | null,
+  ): { path: string; line: number }[] {
+    if (!name) return [];
+    return this.db
+      .prepare(
+        `SELECT DISTINCT i.path AS path, i.line AS line FROM imports i
+           JOIN import_bindings b ON b.import_id = i.id
+          WHERE i.analysis_id = ? AND i.kind = 'reexport' AND i.resolved_path = ?
+            AND (b.imported_name = ? OR b.imported_name = '*')
+          ORDER BY i.path, i.line`,
+      )
+      .all(id, path, name) as { path: string; line: number }[];
+  }
+
   fileSymbols(id: string, path: string): FileSymbolsResponse {
     this.requireReady(id);
     const file = this.db
@@ -821,8 +974,12 @@ export class AnalysisReadService {
       exported: number;
       parent: string | null;
     }[];
+    const analysis = this.fileAnalysis(id, path);
     return {
       path,
+      language: analysis?.language ?? null,
+      parser: analysis?.parser ?? null,
+      symbolImpact: hasSymbolSupport(analysis?.parser ?? null),
       symbols: rows.map((r) => ({
         name: r.name,
         kind: r.kind,
@@ -946,4 +1103,9 @@ export class AnalysisReadService {
       message = 'No matches.';
     return { query: raw, pathMatches, contentMatches, message };
   }
+}
+
+/** Parsers that record where names are used (lexical parsing only finds declarations and imports). */
+function hasSymbolSupport(parser: string | null): boolean {
+  return parser === 'typescript' || parser === 'tree-sitter';
 }

@@ -19,6 +19,7 @@ import {
   ReportResponseSchema,
 } from './schemas/diagrams.js';
 import { HealthResponseSchema } from './schemas/health.js';
+import { SymbolImpactQuerySchema, SymbolImpactResponseSchema } from './schemas/symbol-impact.js';
 import {
   ArchitectureResponseSchema,
   DependenciesResponseSchema,
@@ -175,6 +176,13 @@ export const apiContract = {
     params: AnalysisIdParamsSchema,
     query: FileSymbolsQuerySchema,
     response: FileSymbolsResponseSchema,
+  }),
+  symbolImpact: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/symbol-impact',
+    params: AnalysisIdParamsSchema,
+    query: SymbolImpactQuerySchema,
+    response: SymbolImpactResponseSchema,
   }),
   report: defineEndpoint({
     method: 'GET',

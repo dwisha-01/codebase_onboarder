@@ -116,6 +116,11 @@ export const FileSymbolsQuerySchema = z.object({ path: RepoPathSchema });
 
 export const FileSymbolsResponseSchema = z.object({
   path: z.string(),
+  language: z.string().nullable(),
+  /** typescript, tree-sitter or lexical; null when the file was not parsed. */
+  parser: z.string().nullable(),
+  /** False for lexical-only and unparsed files: only file-level impact is available. */
+  symbolImpact: z.boolean(),
   symbols: z.array(
     z.object({
       name: z.string(),
