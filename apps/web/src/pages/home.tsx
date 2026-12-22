@@ -1,16 +1,9 @@
-import {
-  ArrowRight,
-  Eye,
-  GitBranch,
-  Loader2,
-  MessageSquareText,
-  Network,
-  PlayCircle,
-} from 'lucide-react';
+import { ArrowRight, GitBranch, Loader2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import { DEMO_ANALYSIS_ID, type AnalysisStage } from '@onboarder/shared';
-import { EmptyState, ErrorState, LoadingBlock } from '@/components/states';
+import { RepoMapIllustration } from '@/components/repo-map-illustration';
+import { ErrorState, LoadingBlock } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -137,7 +130,7 @@ export function AnalyzeForm() {
         role="group"
         aria-label="Example repositories"
       >
-        <span className="text-muted-foreground text-sm">Try an example:</span>
+        <span className="text-muted-foreground text-sm">No link handy? Try one:</span>
         {EXAMPLE_REPOSITORIES.map((example) => (
           <button
             key={example.url}
@@ -147,7 +140,7 @@ export function AnalyzeForm() {
               update({ url: example.url, ref: '' });
               setErrors({});
             }}
-            className="bg-secondary text-secondary-foreground hover:bg-accent hover:text-accent-foreground inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 font-mono text-xs transition-colors duration-(--duration-fast)"
+            className="text-foreground hover:border-primary hover:text-primary inline-flex h-8 items-center rounded-md border border-border bg-transparent px-2.5 font-mono text-[0.8125rem] transition-colors duration-(--duration-fast)"
           >
             {example.label}
           </button>
@@ -159,58 +152,44 @@ export function AnalyzeForm() {
 }
 
 function RecentAnalyses() {
-  const recent = useRecentAnalyses(9);
+  const recent = useRecentAnalyses(8);
   return (
     <section aria-labelledby="recent-title" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-0.5">
-        <h2 id="recent-title" className="text-lg font-semibold tracking-tight">
-          Recent analyses
-        </h2>
-        <p className="text-muted-foreground text-sm">
-          Every analysis is a separate snapshot. Open one to explore it.
-        </p>
-      </div>
-      {recent.isPending && <LoadingBlock rows={3} label="Loading recent analyses" shape="cards" />}
+      <h2 id="recent-title" className="text-xl font-semibold tracking-tight">
+        Your recent analyses
+      </h2>
+      {recent.isPending && <LoadingBlock rows={3} label="Loading recent analyses" />}
       {recent.isError && <ErrorState error={recent.error} onRetry={() => void recent.refetch()} />}
       {recent.isSuccess && recent.data.analyses.length === 0 && (
-        <EmptyState title="No analyses yet">
-          Analyze a repository above, or pick one of the examples.
-        </EmptyState>
+        <p className="text-muted-foreground rounded-lg border border-dashed border-border px-4 py-6 text-sm">
+          Nothing analyzed yet. Paste a repository link above, and it will show up here so you can
+          come back to it.
+        </p>
       )}
       {recent.isSuccess && recent.data.analyses.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="bg-card divide-y divide-border overflow-hidden rounded-lg border border-border">
           {recent.data.analyses.map((a) => (
             <li key={a.analysisId}>
               <Link
                 href={`/analysis/${a.analysisId}`}
-                className="bg-card hover:border-primary/50 group flex h-full flex-col gap-3 rounded-xl border border-border p-4 shadow-sm transition-colors duration-(--duration-fast)"
+                className="hover:bg-muted/60 flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 font-medium break-words">
-                    <span className="text-muted-foreground font-normal">{a.owner}/</span>
-                    {a.name}
-                  </span>
-                  <StageBadge stage={a.stage} />
-                </div>
-                <div className="text-muted-foreground mt-auto flex items-center gap-3 text-xs">
-                  <span className="flex min-w-0 items-center gap-1">
-                    <GitBranch className="size-3 shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {a.resolvedRef ?? a.requestedRef ?? 'default branch'}
-                    </span>
-                  </span>
-                  <time
-                    className="ml-auto shrink-0"
-                    dateTime={a.createdAt}
-                    title={new Date(a.createdAt).toLocaleString()}
-                  >
-                    {relativeTime(a.createdAt)}
-                  </time>
-                  <ArrowRight
-                    className="size-3.5 shrink-0 transition-transform duration-(--duration-fast) group-hover:translate-x-0.5"
-                    aria-hidden="true"
-                  />
-                </div>
+                <span className="min-w-0 flex-1 font-medium break-words">
+                  <span className="text-muted-foreground font-normal">{a.owner}/</span>
+                  {a.name}
+                </span>
+                <span className="text-muted-foreground flex items-center gap-1 text-sm">
+                  <GitBranch className="size-3.5" aria-hidden="true" />
+                  {a.resolvedRef ?? a.requestedRef ?? 'default branch'}
+                </span>
+                <StageBadge stage={a.stage} />
+                <time
+                  className="text-muted-foreground w-24 text-right text-sm"
+                  dateTime={a.createdAt}
+                  title={new Date(a.createdAt).toLocaleString()}
+                >
+                  {relativeTime(a.createdAt)}
+                </time>
               </Link>
             </li>
           ))}
@@ -225,60 +204,79 @@ function DemoCard() {
   const demo = useAnalysisStatus(DEMO_ANALYSIS_ID);
   if (!demo.data) return null;
   return (
-    <div className="border-primary/30 bg-accent/40 flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-3">
-        <span className="bg-primary text-primary-foreground grid size-9 shrink-0 place-items-center rounded-lg">
-          <PlayCircle className="size-5" aria-hidden="true" />
-        </span>
-        <div className="flex flex-col gap-0.5">
-          <p className="font-medium">Try the demo</p>
-          <p className="text-muted-foreground text-sm">
-            A small bundled notes API, analyzed on this server without internet access.
-          </p>
-        </div>
-      </div>
-      <Button asChild variant="outline">
-        <Link href={`/analysis/${DEMO_ANALYSIS_ID}/overview`}>
-          Open the demo <ArrowRight aria-hidden="true" />
-        </Link>
+    <p className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+      <span>
+        <span className="text-foreground font-medium">Try the demo:</span> a small notes API,
+        already analyzed on this computer.
+      </span>
+      <Button asChild variant="outline" size="sm">
+        <Link href={`/analysis/${DEMO_ANALYSIS_ID}/overview`}>Open the demo</Link>
       </Button>
-    </div>
+    </p>
   );
 }
 
-const PROMISES = [
-  { icon: Eye, text: 'Read, never executed' },
-  { icon: Network, text: 'Dependencies, architecture and flow' },
-  { icon: MessageSquareText, text: 'Answers that cite the code' },
+const STEPS = [
+  {
+    title: 'Paste a link',
+    text: 'Any public GitHub repository. Add a branch or tag if you want something other than the default.',
+  },
+  {
+    title: 'It reads the code',
+    text: 'The repository is downloaded and read file by file. Nothing in it is run. Small projects take under a minute.',
+  },
+  {
+    title: 'Find your way around',
+    text: 'See where the app starts, how files depend on each other, how to run it, and ask questions about the code.',
+  },
 ];
 
 export function HomePage() {
   useDocumentTitle(null);
   return (
-    <div className="flex flex-col gap-10">
-      <section className="flex flex-col gap-6 pt-2 sm:pt-6">
-        <div className="flex max-w-3xl flex-col gap-3">
-          <h1 className="text-display font-semibold tracking-tight text-balance">
+    <div className="flex flex-col gap-14 pb-8">
+      <section className="grid items-center gap-10 pt-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:pt-10">
+        <div className="flex flex-col gap-5">
+          <h1 className="text-display max-w-[15ch] font-semibold tracking-[-0.025em]">
             Understand a codebase before you touch it
           </h1>
-          <p className="text-muted-foreground text-lg text-pretty">
-            Paste a public GitHub repository to see its structure and detected static relationships.
-            Analyzed code is read, never executed.
+          <p className="text-muted-foreground max-w-[58ch] text-lg leading-relaxed">
+            Paste a link to a public GitHub repository. You get a map of the code: where it starts,
+            how the files connect, and how to get it running.
           </p>
-          <ul className="text-muted-foreground flex flex-wrap gap-x-5 gap-y-1 text-sm">
-            {PROMISES.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-center gap-1.5">
-                <Icon className="text-primary size-4" aria-hidden="true" />
-                {text}
-              </li>
-            ))}
-          </ul>
         </div>
-        <div className="bg-card rounded-2xl border border-border p-4 shadow-md sm:p-6">
+        <RepoMapIllustration className="hidden w-full lg:block" />
+      </section>
+
+      <section aria-label="Analyze a repository" className="-mt-6 flex flex-col gap-4">
+        <div className="bg-card rounded-xl border border-border p-4 shadow-md sm:p-6">
           <AnalyzeForm />
         </div>
         <DemoCard />
       </section>
+
+      <section aria-labelledby="how-title" className="flex flex-col gap-5">
+        <h2 id="how-title" className="text-xl font-semibold tracking-tight">
+          How it works
+        </h2>
+        <ol className="grid gap-6 md:grid-cols-3">
+          {STEPS.map((step, i) => (
+            <li key={step.title} className="flex gap-4">
+              <span
+                aria-hidden="true"
+                className="border-primary text-primary grid size-8 shrink-0 place-items-center rounded-full border-2 text-sm font-semibold"
+              >
+                {i + 1}
+              </span>
+              <div className="flex flex-col gap-1">
+                <h3 className="font-semibold">{step.title}</h3>
+                <p className="text-muted-foreground text-sm leading-relaxed">{step.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       <RecentAnalyses />
     </div>
   );
