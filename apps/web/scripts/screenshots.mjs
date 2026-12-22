@@ -19,6 +19,7 @@ const pages = [
     ask: 'Where is the notes service used?',
   },
   { name: 'interview', url: `${demo}/interview`, ready: 'Talking points' },
+  { name: 'status', url: `${base}/system`, ready: 'What works on this computer' },
 ];
 const variants = [
   { name: 'desktop-light', width: 1440, height: 900, dark: false },

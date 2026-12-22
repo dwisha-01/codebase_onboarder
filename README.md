@@ -5,7 +5,7 @@ the results, deletes the clone and shows a dashboard plus an evidence-grounded Q
 analyzed repository's code is **never executed**. Graphs, flows and impact are _detected static relationships_, not
 proven runtime behavior.
 
-![Overview dashboard of the bundled demo repository](docs/screenshot.png)
+![Home page: paste a GitHub link to analyze it](docs/screenshot.png)
 
 ## Features
 

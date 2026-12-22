@@ -5,6 +5,18 @@ gained a `startHere` block (most-connected files and top endpoints) for the new 
 
 ## Design system
 
+**Look.** The palette borrows from survey maps:
+
+- paper `#F6F7F4` with ink `#1A1E1C`;
+- one teal accent, `#0E6E5C` (`#5CC8B0` in dark mode, on graphite `#151816`);
+- highlighter yellow `#F2C94C`, kept for marks such as "Start here" and highlighted lines.
+
+Type is IBM Plex Sans for the interface and Plex Mono for code paths. Both are self-hosted
+through `@fontsource`, so no font CDN is needed. Labels use sentence case, never all caps. The
+home page explains the three steps and shows a small sketch of a repository map. The Status page
+says in plain words what works and how to turn on the rest, with the server internals folded
+under "Technical details".
+
 - **One source of tokens:** `apps/web/src/design/tokens.ts` holds colors (light and dark values),
   the type scale, spacing, radius, shadows and motion. `injectTokens()` writes them as CSS
   variables at startup; `index.css` only maps them to Tailwind utilities, and the diagram SVG/PNG
