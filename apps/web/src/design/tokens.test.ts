@@ -100,7 +100,8 @@ describe('tokens', () => {
     const css = tokensCss();
     expect(css).toContain(':root, .light {');
     expect(css).toContain('.dark {');
-    expect(css).toContain('--primary: #4338ca;');
+    expect(css).toContain(`--primary: ${palette.light.colors.primary};`);
+    expect(css).toContain(`--primary: ${palette.dark.colors.primary};`);
     expect(css).toContain('--success-soft:');
     expect(css).toContain('--syntax-keyword:');
     expect(css).toContain('--duration-base:');
