@@ -75,6 +75,29 @@ const LITERAL_SECRET =
 const PLACEHOLDER =
   /^(changeme|change[-_]?me|example|your[-_]|xxx+|placeholder|test|dummy|<|\$\{)/i;
 
+/** How a matched security term reads in a question. */
+function termName(term: string): string {
+  const t = term.toLowerCase().replace(/[-_]/g, '');
+  if (t.startsWith('auth')) return 'authentication';
+  return (
+    {
+      jwt: 'JWTs',
+      jsonwebtoken: 'JWTs',
+      token: 'tokens',
+      password: 'passwords',
+      passwd: 'passwords',
+      secret: 'secrets',
+      apikey: 'API keys',
+      bcrypt: 'password hashing',
+      argon2: 'password hashing',
+      session: 'sessions',
+      cookie: 'cookies',
+      csrf: 'CSRF',
+      cors: 'CORS',
+    }[t] ?? t
+  );
+}
+
 const base = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const ev = (path: string, line: number | null, label: string): EvidenceRef => ({
   path,
@@ -497,7 +520,10 @@ export function buildInterview(input: InterviewInput): InterviewResponse {
     const testedTargets = new Set(
       input.edges.filter((e) => role(e.source) === 'test').map((e) => e.target),
     );
-    const untested = hotspots.find((h) => !testedTargets.has(h.path));
+    // Only code with behaviour: a file that exports nothing but types has nothing to test.
+    const hasBehaviour = (p: string) =>
+      input.exportedSymbols(p).some((sym) => !['interface', 'type', 'enum'].includes(sym.kind));
+    const untested = hotspots.find((h) => !testedTargets.has(h.path) && hasBehaviour(h.path));
     if (untested)
       add(
         'testing',
@@ -522,7 +548,7 @@ export function buildInterview(input: InterviewInput): InterviewResponse {
       'testing',
       'test_strategy',
       'strategy',
-      `How do you run the tests, and what do they cover? There are ${testFiles.length} test files for ${appSource} source files.`,
+      `How do you run the tests, and what do they cover? There ${testFiles.length === 1 ? 'is 1 test file' : `are ${testFiles.length} test files`} for ${appSource} source file${appSource === 1 ? '' : 's'}.`,
       'Interviewers want to know the testing approach, not just that tests exist.',
       [
         firstCommand(testStep)
@@ -550,9 +576,7 @@ export function buildInterview(input: InterviewInput): InterviewResponse {
       const found = [...line.matchAll(SECURITY_TERMS)].map((m) => m[1]!.toLowerCase());
       if (found.length > 0) {
         entryM.count += found.length;
-        found.forEach((t) =>
-          entryM.terms.add(t.startsWith('auth') ? 'authentication' : t.replace(/[-_]/, '')),
-        );
+        found.forEach((t) => entryM.terms.add(termName(t)));
         if (entryM.lines.length < 3) entryM.lines.push(i + 1);
       }
       const literal = LITERAL_SECRET.exec(line);
@@ -569,13 +593,13 @@ export function buildInterview(input: InterviewInput): InterviewResponse {
   for (const m of mentions.slice(0, 3)) {
     const terms = [...m.terms].slice(0, 4);
     const outline: string[] = [];
-    if (terms.some((t) => /password|passwd|bcrypt|argon2/.test(t)))
+    if (terms.some((t) => /password/.test(t)))
       outline.push('How passwords are hashed and compared (never stored or logged in plain text).');
-    if (terms.some((t) => /token|jwt|jsonwebtoken/.test(t)))
+    if (terms.some((t) => /token|JWT/.test(t)))
       outline.push(
         'Where tokens are created and verified, how they expire, and how they are revoked.',
       );
-    if (terms.some((t) => /secret|apikey/.test(t)))
+    if (terms.some((t) => /secret|API key/.test(t)))
       outline.push(
         `Where secrets come from (environment variables such as ${list(
           input.setup.envVars
@@ -584,9 +608,9 @@ export function buildInterview(input: InterviewInput): InterviewResponse {
           3,
         )}) and that they are never logged.`,
       );
-    if (terms.some((t) => /session|cookie|csrf/.test(t)))
+    if (terms.some((t) => /session|cookie|CSRF/.test(t)))
       outline.push('Cookie and session settings: HttpOnly, Secure, SameSite, and CSRF protection.');
-    if (terms.some((t) => /authentication|cors/.test(t)))
+    if (terms.some((t) => /authentication|CORS/.test(t)))
       outline.push(
         'Which routes require authentication, and how unauthenticated requests are rejected.',
       );
@@ -949,7 +973,7 @@ function talkingPoints(
       : ctx.readme && ctx.readmeGaps.length >= 2
         ? {
             title: 'README is missing sections',
-            detail: `No ${andJoin(ctx.readmeGaps)} section.`,
+            detail: `No ${andJoin(ctx.readmeGaps)} section${ctx.readmeGaps.length > 1 ? 's' : ''}.`,
             evidence: [ev(ctx.readme, 1, 'README headings')],
           }
         : null,

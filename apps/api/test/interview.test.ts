@@ -270,7 +270,7 @@ describe('interview review: tested repository', () => {
   it('asks about the testing strategy instead of missing tests', () => {
     expect(review.questions.some((q) => q.kind === 'no_tests')).toBe(false);
     const strategy = review.questions.find((q) => q.kind === 'test_strategy')!;
-    expect(strategy.question).toContain('There are 1 test files for 3 source files');
+    expect(strategy.question).toContain('There is 1 test file for 3 source files');
     expect(strategy.outline[0]).toBe('Command: `npm test`.');
   });
 
