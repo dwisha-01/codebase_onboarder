@@ -4,10 +4,12 @@ import path from 'node:path';
 import {
   parseGitHubUrl,
   validateRef,
+  DEMO_ANALYSIS_ID,
   type AnalysisStatus,
   type AnalyzeRequest,
   type ModelStatus,
 } from '@onboarder/shared';
+import { DEMO_REPOSITORY, demoSourceExists, isDemo } from '../demo/demo.js';
 import { HttpError } from '../http/errors.js';
 import { IndexStore } from '../indexing/index-store.js';
 import { Retriever } from '../indexing/retrieval.js';
@@ -46,7 +48,12 @@ export class AnalysisService {
     this.embedding = options.embedding ?? createEmbeddingProvider(options.config);
     const embeddingStatus =
       options.embeddingStatus ?? (() => currentModelStatus(options.config, 'embedding'));
-    this.pipeline = { ...options, embedding: this.embedding, embeddingStatus };
+    this.pipeline = {
+      ...options,
+      embedding: this.embedding,
+      embeddingStatus,
+      localSourceFor: (id) => (isDemo(id) ? options.config.paths.demoRepoDir : null),
+    };
     this.indexes = new IndexStore(this.store.db);
     this.retriever = new Retriever(this.store.db, this.embedding);
     this.queue = new JobQueue(
@@ -92,6 +99,23 @@ export class AnalysisService {
     this.store.create(id, repo, ref);
     this.queue.enqueue(id);
     return id;
+  }
+
+  /**
+   * DEMO_MODE: makes sure the bundled demo analysis exists (fixed id, so its URL never changes).
+   * It is analyzed from the local copy in the background on first start, or again if it failed.
+   */
+  async seedDemo(): Promise<'present' | 'queued' | 'missing_source'> {
+    if (!(await demoSourceExists(this.options.config.paths.demoRepoDir))) return 'missing_source';
+    const job = this.store.get(DEMO_ANALYSIS_ID);
+    if (job && job.stage !== 'failed') {
+      if (job.stage !== 'ready') this.queue.enqueue(DEMO_ANALYSIS_ID);
+      return 'present';
+    }
+    if (job) this.store.resetForRetry(DEMO_ANALYSIS_ID);
+    else this.store.create(DEMO_ANALYSIS_ID, DEMO_REPOSITORY, null);
+    this.queue.enqueue(DEMO_ANALYSIS_ID);
+    return 'queued';
   }
 
   retry(id: string): void {

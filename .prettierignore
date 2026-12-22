@@ -3,3 +3,6 @@ dist
 coverage
 data
 pnpm-lock.yaml
+demo/sample-repo
+playwright-report
+test-results

@@ -1,7 +1,7 @@
 import { ArrowRight, GitBranch, Loader2 } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
-import type { AnalysisStage } from '@onboarder/shared';
+import { DEMO_ANALYSIS_ID, type AnalysisStage } from '@onboarder/shared';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { relativeTime } from '@/lib/format';
-import { useAnalyzeRepository, useRecentAnalyses } from '@/lib/queries';
+import { useAnalysisStatus, useAnalyzeRepository, useRecentAnalyses } from '@/lib/queries';
 import {
   EXAMPLE_REPOSITORIES,
   validateAnalyzeForm,
@@ -185,6 +185,27 @@ function RecentAnalyses() {
   );
 }
 
+/** Shown when the server runs in DEMO_MODE: the bundled sample needs no internet or models. */
+function DemoCard() {
+  const demo = useAnalysisStatus(DEMO_ANALYSIS_ID);
+  if (!demo.data) return null;
+  return (
+    <Card>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <p className="font-medium">Try the demo</p>
+          <p className="text-muted-foreground text-sm">
+            A small bundled notes API, analyzed on this server without internet access.
+          </p>
+        </div>
+        <Button asChild variant="secondary">
+          <Link href={`/analysis/${DEMO_ANALYSIS_ID}/overview`}>Open the demo</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function HomePage() {
   return (
     <div className="flex flex-col gap-8">
@@ -202,6 +223,7 @@ export function HomePage() {
           <AnalyzeForm />
         </CardContent>
       </Card>
+      <DemoCard />
       <RecentAnalyses />
     </div>
   );

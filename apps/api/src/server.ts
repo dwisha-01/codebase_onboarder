@@ -6,7 +6,9 @@ import { ConfigError, loadConfig, loadDotEnvFile } from './config.js';
 import { hasFts5, openDatabase } from './db/database.js';
 import { createLogger } from './logger.js';
 import { modelStatus } from './models/model-files.js';
+import { scheduleRetention } from './maintenance/retention.js';
 import { createGenerationProvider } from './providers/index.js';
+import { DEMO_ANALYSIS_ID } from '@onboarder/shared';
 import { checkGit } from './system/git.js';
 import packageJson from '../package.json' with { type: 'json' };
 
@@ -76,6 +78,26 @@ async function main(): Promise<void> {
   if (recovered.requeued || recovered.interrupted || recovered.reindexing) {
     logger.info(recovered, 'recovered unfinished analyses');
   }
+  if (config.demoMode) {
+    const demo = await analyses.seedDemo();
+    if (demo === 'missing_source')
+      logger.warn(
+        { dir: config.paths.demoRepoDir },
+        'DEMO_MODE: the bundled demo repository was not found',
+      );
+    else
+      logger.info(
+        { analysisId: DEMO_ANALYSIS_ID, state: demo },
+        'DEMO_MODE: demo analysis available',
+      );
+  }
+  const stopRetention = scheduleRetention({
+    db,
+    config,
+    logger,
+    days: config.limits.retentionDays,
+    keep: [DEMO_ANALYSIS_ID],
+  });
 
   const generation = createGenerationProvider(config);
   const app = createApp({
@@ -96,6 +118,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
     server.close(() => {
+      stopRetention();
       void Promise.all([analyses.shutdown(), generation.dispose?.()]).finally(() => {
         db.close();
         process.exit(0);

@@ -5,6 +5,11 @@ import { pathFor, type PathPlatform } from '../lib/paths.js';
 
 export const MODELS_DOWNLOAD_COMMAND = 'pnpm models:download';
 
+/** The fix command shown to users; containers override it (MODELS_DOWNLOAD_COMMAND env). */
+export function modelsDownloadCommand(env: NodeJS.ProcessEnv = process.env): string {
+  return env.MODELS_DOWNLOAD_COMMAND?.trim() || MODELS_DOWNLOAD_COMMAND;
+}
+
 /** ONNX file suffix that @huggingface/transformers uses for each dtype. */
 const DTYPE_SUFFIX: Record<string, string> = {
   fp32: '',
@@ -70,6 +75,6 @@ export function modelStatus(
     dtype: model.dtype,
     present: missingFiles.length === 0,
     missingFiles,
-    fixCommand: missingFiles.length === 0 ? null : MODELS_DOWNLOAD_COMMAND,
+    fixCommand: missingFiles.length === 0 ? null : modelsDownloadCommand(),
   };
 }

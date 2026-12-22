@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { AnalysisError, AnalysisStage, ModelStatus } from '@onboarder/shared';
 import { analyzeRepository } from '../analysis/analyzer.js';
+import { copyLocalSource } from '../demo/demo.js';
 import { runGraphingStage } from '../graph/stage.js';
 import { runChunkingStage, runEmbeddingStage } from '../indexing/stage.js';
 import type { EmbeddingProvider } from '../providers/embedding.js';
@@ -37,6 +38,8 @@ export interface PipelineDeps {
   cloneUrlFor?: (job: JobRow) => string;
   allowedProtocols?: string[];
   embedding: EmbeddingProvider;
+  /** Local folder to copy instead of cloning (the bundled demo); null means clone from GitHub. */
+  localSourceFor?: (analysisId: string) => string | null;
   /** Checked when the embedding stage starts, since models can be downloaded while the API runs. */
   embeddingStatus: () => ModelStatus;
 }
@@ -88,16 +91,19 @@ export async function runAnalysis(
     try {
       store.setStage(id, 'cloning', STAGE_PROGRESS.cloning);
       log.info('cloning');
-      const cloned = await (deps.clone ?? cloneRepository)({
-        gitBinary: config.gitBinary,
-        url: deps.cloneUrlFor?.(job) ?? `${job.repoUrl}.git`,
-        ref: job.requestedRef,
-        destination: cloneDir,
-        timeoutMs: config.limits.cloneTimeoutMs,
-        maxBytes: config.limits.maxCloneBytes,
-        allowedProtocols: deps.allowedProtocols ?? ['https'],
-        signal,
-      });
+      const localSource = deps.localSourceFor?.(id) ?? null;
+      const cloned = localSource
+        ? await copyLocalSource(localSource, cloneDir)
+        : await (deps.clone ?? cloneRepository)({
+            gitBinary: config.gitBinary,
+            url: deps.cloneUrlFor?.(job) ?? `${job.repoUrl}.git`,
+            ref: job.requestedRef,
+            destination: cloneDir,
+            timeoutMs: config.limits.cloneTimeoutMs,
+            maxBytes: config.limits.maxCloneBytes,
+            allowedProtocols: deps.allowedProtocols ?? ['https'],
+            signal,
+          });
       commit = { resolvedRef: cloned.resolvedRef, commitSha: cloned.commitSha };
 
       stage = 'scanning';
