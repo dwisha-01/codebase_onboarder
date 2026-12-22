@@ -46,6 +46,8 @@ export interface ApiClientOptions {
   /** Prefix for every request, e.g. `http://localhost:3001`. Empty string means same origin. */
   baseUrl?: string;
   fetch?: typeof fetch;
+  /** Extra headers for every request (read on each call), e.g. `{ 'x-api-key': '...' }`. */
+  headers?: () => Record<string, string>;
 }
 
 /** Replaces `:name` segments with URL-encoded values. Throws if a parameter is missing. */
@@ -86,7 +88,7 @@ async function call(
   try {
     response = await options.fetch(url, {
       method: endpoint.method,
-      headers: hasBody ? { 'content-type': 'application/json' } : undefined,
+      headers: { ...options.headers(), ...(hasBody ? { 'content-type': 'application/json' } : {}) },
       body: hasBody ? JSON.stringify(endpoint.body!.parse(input.body)) : undefined,
       signal: input.signal,
     });
@@ -135,6 +137,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const resolved: Required<ApiClientOptions> = {
     baseUrl: (options.baseUrl ?? '').replace(/\/+$/, ''),
     fetch: options.fetch ?? ((...args) => globalThis.fetch(...args)),
+    headers: options.headers ?? (() => ({})),
   };
   const client: Record<string, (input?: object) => Promise<unknown>> = {};
   for (const [name, endpoint] of Object.entries(apiContract)) {
@@ -202,7 +205,11 @@ async function stream(
   try {
     response = await options.fetch(url, {
       method: endpoint.method,
-      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      headers: {
+        ...options.headers(),
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+      },
       body: JSON.stringify(endpoint.body.parse(input.body)),
       signal: input.signal,
     });
@@ -269,6 +276,7 @@ export function createStreamClient(options: ApiClientOptions = {}): StreamClient
   const resolved: Required<ApiClientOptions> = {
     baseUrl: (options.baseUrl ?? '').replace(/\/+$/, ''),
     fetch: options.fetch ?? ((...args) => globalThis.fetch(...args)),
+    headers: options.headers ?? (() => ({})),
   };
   const client: Record<string, unknown> = {};
   for (const [name, endpoint] of Object.entries(streamContract)) {

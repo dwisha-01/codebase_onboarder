@@ -23,6 +23,11 @@ export function describeError(error: unknown): FriendlyError {
         return { title: 'Results are not ready yet', message: error.message };
       case 'ask_index_unavailable':
         return { title: 'Ask is not available yet', message: error.message };
+      case 'api_key_required':
+        return {
+          title: 'This server needs an API key',
+          message: `${error.message} Open System status (top right) to enter it.`,
+        };
       case 'rate_limited':
         return { title: 'Too many questions at once', message: error.message };
       case 'conversation_not_found':

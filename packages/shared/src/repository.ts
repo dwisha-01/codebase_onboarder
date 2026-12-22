@@ -171,6 +171,9 @@ export type AnalysisError = z.infer<typeof AnalysisErrorSchema>;
 
 export const AnalysisIdParamsSchema = z.object({ id: z.uuid() });
 
+/** Fixed id of the bundled demo analysis (DEMO_MODE), so its URL never changes. */
+export const DEMO_ANALYSIS_ID = '0de30000-0000-4000-8000-000000000000';
+
 export const AnalysisStatusSchema = z.object({
   analysisId: z.string(),
   stage: AnalysisStageSchema,

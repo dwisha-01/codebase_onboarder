@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, buildPath, createApiClient, type HealthResponse } from '../src/index.js';
+import {
+  ApiError,
+  buildPath,
+  createApiClient,
+  createStreamClient,
+  type HealthResponse,
+} from '../src/index.js';
 
 const healthy: HealthResponse = {
   status: 'ok',
@@ -99,5 +105,37 @@ describe('createApiClient', () => {
     });
 
     await expect(client.health()).rejects.toMatchObject({ code: 'http_error', status: 502 });
+  });
+});
+
+describe('extra headers (API key)', () => {
+  it('sends headers from the options on every JSON and streaming request', async () => {
+    let key = 'first-key-0000000000';
+    const fetchMock = vi.fn(async () => Response.json({ analyses: [] }));
+    const client = createApiClient({
+      fetch: fetchMock as unknown as typeof fetch,
+      headers: () => ({ 'x-api-key': key }),
+    });
+    await client.recentAnalyses({});
+    key = 'second-key-000000000';
+    await client.recentAnalyses({});
+    const sent = fetchMock.mock.calls.map(
+      (c) =>
+        ((c as unknown as [string, RequestInit])[1].headers as Record<string, string>)['x-api-key'],
+    );
+    expect(sent).toEqual(['first-key-0000000000', 'second-key-000000000']);
+
+    const streamFetch = vi.fn(async () =>
+      Response.json({ error: { code: 'x', message: 'x' } }, { status: 409 }),
+    );
+    const stream = createStreamClient({
+      fetch: streamFetch as unknown as typeof fetch,
+      headers: () => ({ 'x-api-key': key }),
+    });
+    await expect(
+      stream.askStream({ params: { id: 'a' }, body: { question: 'Why?' } }, () => {}),
+    ).rejects.toThrow();
+    const init = (streamFetch.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>)['x-api-key']).toBe('second-key-000000000');
   });
 });
