@@ -1,6 +1,6 @@
 import { ExternalLink, GitBranch } from 'lucide-react';
 import { graphDataAvailable } from '@onboarder/shared';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { ErrorState, LoadingBlock } from '@/components/states';
@@ -11,18 +11,25 @@ import { useAnalysisStatus, useOverview } from '@/lib/queries';
 import { ANALYSIS_TABS, findTab, tabAvailability, type TabId } from '@/lib/tabs';
 import { cn } from '@/lib/utils';
 import { StageBadge } from '../home';
-import { ArchitectureTab } from './architecture';
-import { FlowTab } from './flow';
-import { GraphTab } from './graph';
-import { ImpactTab } from './impact';
-import { ModulesTab } from './modules';
 import { ReportButton } from './report-button';
-import { AskTab } from './ask';
-import { DependenciesTab } from './dependencies';
-import { FilesTab } from './files';
 import { OverviewTab } from './overview';
 import { ProgressScreenContainer } from './progress-container';
-import { SearchTab } from './search';
+
+// Overview is the landing tab and stays in the main bundle; every other tab (React Flow, the
+// diagram exporters, the Ask chat) loads on first visit, which keeps the first load small.
+const tab = <K extends string>(
+  load: () => Promise<Record<K, (props: { id: string }) => ReactNode>>,
+  name: K,
+) => lazy(() => load().then((m) => ({ default: m[name] })));
+const FilesTab = tab(() => import('./files'), 'FilesTab');
+const DependenciesTab = tab(() => import('./dependencies'), 'DependenciesTab');
+const ArchitectureTab = tab(() => import('./architecture'), 'ArchitectureTab');
+const SearchTab = tab(() => import('./search'), 'SearchTab');
+const AskTab = tab(() => import('./ask'), 'AskTab');
+const GraphTab = tab(() => import('./graph'), 'GraphTab');
+const FlowTab = tab(() => import('./flow'), 'FlowTab');
+const ModulesTab = tab(() => import('./modules'), 'ModulesTab');
+const ImpactTab = tab(() => import('./impact'), 'ImpactTab');
 
 const TAB_CONTENT: Partial<Record<TabId, (props: { id: string }) => ReactNode>> = {
   overview: OverviewTab,
@@ -177,7 +184,11 @@ export function AnalysisLayout({ id, tab }: { id: string; tab: string }) {
             }
           />
         )}
-        {config && availability?.state === 'available' && Content && <Content id={id} />}
+        {config && availability?.state === 'available' && Content && (
+          <Suspense fallback={<LoadingBlock label={`Loading ${config.label}…`} />}>
+            <Content id={id} />
+          </Suspense>
+        )}
       </ErrorBoundary>
     </div>
   );
