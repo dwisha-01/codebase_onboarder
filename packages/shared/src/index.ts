@@ -6,6 +6,8 @@ export * from './schemas/diagrams.js';
 export * from './schemas/symbol-impact.js';
 export * from './schemas/setup.js';
 export * from './setup-markdown.js';
+export * from './schemas/interview.js';
+export * from './interview-markdown.js';
 export * from './repository.js';
 export * from './roles.js';
 export * from './contract.js';

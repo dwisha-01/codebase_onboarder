@@ -8,6 +8,7 @@ import {
   STATIC_REFERENCES_NOTE,
   STATIC_RELATIONSHIPS_NOTE,
   type SetupGuideResponse,
+  type InterviewResponse,
   SYMBOL_IMPACT_BLIND_SPOTS,
   type FileRole,
   type SymbolImpactResponse,
@@ -40,6 +41,7 @@ import type { ParsedManifest } from '../ingestion/manifests.js';
 import type { RunSignal } from '../analysis/run-signals.js';
 import { buildReport, reportFilename } from '../report/report.js';
 import { buildSetupGuide } from '../setup/setup-guide.js';
+import { buildInterview, type InterviewInput } from '../interview/interview.js';
 import { buildSearchTerms, escapeLike, matchingLines } from '../search/search.js';
 import { analysisDataDir } from './pipeline.js';
 
@@ -996,6 +998,107 @@ export class AnalysisReadService {
     };
   }
 
+  /** Retained text of files, read with the same containment checks as the file endpoint. */
+  private retainedReader(id: string, retained: Set<string>): (filePath: string) => string | null {
+    const filesDir = path.join(analysisDataDir(this.config, id), 'files');
+    let realBase: string | null = null;
+    const cache = new Map<string, string | null>();
+    return (filePath) => {
+      if (cache.has(filePath)) return cache.get(filePath)!;
+      let text: string | null = null;
+      if (retained.has(filePath)) {
+        try {
+          realBase ??= fsSync.realpathSync(filesDir);
+          const target = safeJoin(filesDir, filePath);
+          const stat = fsSync.lstatSync(target);
+          if (stat.isFile() && fsSync.realpathSync(target).startsWith(realBase + path.sep))
+            text = fsSync.readFileSync(target, 'utf8');
+        } catch {
+          text = null;
+        }
+      }
+      cache.set(filePath, text);
+      return text;
+    };
+  }
+
+  /** Interview questions and talking points from stored evidence (see interview/interview.ts). */
+  interview(id: string): InterviewResponse {
+    const row = this.requireReady(id);
+    const files = this.db
+      .prepare(
+        'SELECT path, kind, language, line_count, text_retained FROM files WHERE analysis_id = ?',
+      )
+      .all(id) as {
+      path: string;
+      kind: string;
+      language: string | null;
+      line_count: number | null;
+      text_retained: number;
+    }[];
+    const retained = new Set(files.filter((f) => f.text_retained === 1).map((f) => f.path));
+    const exported = this.db.prepare(
+      `SELECT name, kind, start_line AS line FROM symbols
+        WHERE analysis_id = ? AND path = ? AND exported = 1 AND parent IS NULL ORDER BY start_line`,
+    );
+    return buildInterview({
+      repository: { owner: row.owner, name: row.name, url: row.repo_url },
+      overview: this.overview(id, 'app'),
+      layers: this.architecture(id).layers,
+      endpoints: this.db
+        .prepare(
+          'SELECT path, line, method, route, framework, handler FROM endpoints WHERE analysis_id = ? ORDER BY path, line',
+        )
+        .all(id) as InterviewInput['endpoints'],
+      nodes: this.nodes(id).map((n) => ({
+        path: n.path,
+        fanIn: n.fan_in,
+        fanOut: n.fan_out,
+        isEntry: n.is_entry === 1,
+        entryReasons: JSON.parse(n.entry_reasons_json) as string[],
+      })),
+      edges: (
+        this.db
+          .prepare(
+            'SELECT source, target, line, type_only FROM graph_edges WHERE analysis_id = ? ORDER BY source, target',
+          )
+          .all(id) as { source: string; target: string; line: number; type_only: number }[]
+      ).map((e) => ({
+        source: e.source,
+        target: e.target,
+        line: e.line,
+        typeOnly: e.type_only === 1,
+      })),
+      cycles: (
+        this.db
+          .prepare(
+            'SELECT cycle_id, files_json FROM graph_cycles WHERE analysis_id = ? ORDER BY cycle_id',
+          )
+          .all(id) as { cycle_id: number; files_json: string }[]
+      ).map((c) => ({ id: c.cycle_id, files: JSON.parse(c.files_json) as string[] })),
+      files: files.map((f) => ({
+        path: f.path,
+        kind: f.kind,
+        language: f.language,
+        lineCount: f.line_count,
+      })),
+      exportedSymbols: (filePath) =>
+        exported.all(id, filePath) as { name: string; kind: string; line: number }[],
+      configs: this.db
+        .prepare(
+          'SELECT path, category, tool FROM config_files WHERE analysis_id = ? ORDER BY path',
+        )
+        .all(id) as InterviewInput['configs'],
+      parseFailures: this.db
+        .prepare(
+          "SELECT path, CASE status WHEN 'partial' THEN 'syntax errors' ELSE 'parser error' END AS status FROM file_analyses WHERE analysis_id = ? AND status IN ('partial', 'error') ORDER BY path",
+        )
+        .all(id) as InterviewInput['parseFailures'],
+      setup: this.setupGuide(id),
+      readText: this.retainedReader(id, retained),
+    });
+  }
+
   /** "Get it running" guide built from the stored analysis; nothing is run (see setup/setup-guide.ts). */
   setupGuide(id: string): SetupGuideResponse {
     const row = this.requireReady(id);
@@ -1029,27 +1132,7 @@ export class AnalysisReadService {
       .prepare('SELECT kind, name, value, path, line FROM run_signals WHERE analysis_id = ?')
       .all(id) as RunSignal[];
 
-    // Retained text only, read with the same containment checks as the file endpoint.
-    const filesDir = path.join(analysisDataDir(this.config, id), 'files');
-    let realBase: string | null = null;
-    const cache = new Map<string, string | null>();
-    const readText = (filePath: string): string | null => {
-      if (cache.has(filePath)) return cache.get(filePath)!;
-      let text: string | null = null;
-      if (retained.has(filePath)) {
-        try {
-          realBase ??= fsSync.realpathSync(filesDir);
-          const target = safeJoin(filesDir, filePath);
-          const stat = fsSync.lstatSync(target);
-          if (stat.isFile() && fsSync.realpathSync(target).startsWith(realBase + path.sep))
-            text = fsSync.readFileSync(target, 'utf8');
-        } catch {
-          text = null;
-        }
-      }
-      cache.set(filePath, text);
-      return text;
-    };
+    const readText = this.retainedReader(id, retained);
     return buildSetupGuide({
       repository: { owner: row.owner, name: row.name, url: row.repo_url },
       files: files.map((f) => ({ path: f.path, kind: f.kind, language: f.language })),

@@ -5,6 +5,7 @@ import { AnalysisReadService } from './analyses/read-service.js';
 import type { AnalysisService } from './analyses/service.js';
 import { analysisReadRouter } from './http/analysis-read.js';
 import { AskService } from './ask/ask-service.js';
+import { interviewRouter } from './http/interview.js';
 import { askRouter } from './http/ask.js';
 import { askIndexRouter } from './http/ask-index.js';
 import type { GenerationProvider } from './providers/generation.js';
@@ -54,16 +55,27 @@ export function createApp(deps: AppDeps): Express {
   const read = new AnalysisReadService(deps.db, deps.config);
   app.use(analysisReadRouter(read));
   app.use(askIndexRouter(deps.analyses));
+  // One generation provider (one model worker) shared by Ask and the interview polish.
+  const generation = deps.generation ?? createGenerationProvider(deps.config);
+  const generationStatus =
+    deps.generationStatus ?? (() => currentModelStatus(deps.config, 'generation'));
   const ask = new AskService({
     db: deps.db,
     config: deps.config,
     logger: deps.logger,
     analyses: deps.analyses,
     read,
-    generation: deps.generation ?? createGenerationProvider(deps.config),
-    generationStatus:
-      deps.generationStatus ?? (() => currentModelStatus(deps.config, 'generation')),
+    generation,
+    generationStatus,
   });
+  app.use(
+    interviewRouter(read, {
+      generation,
+      generationStatus,
+      timeoutMs: Math.min(20_000, deps.config.limits.generationTimeoutMs),
+      polishPerMinute: Math.max(60, deps.config.limits.rateLimitAskPerMinute * 3),
+    }),
+  );
   app.use(
     askRouter(ask, { askPerMinute: deps.config.limits.rateLimitAskPerMinute, logger: deps.logger }),
   );

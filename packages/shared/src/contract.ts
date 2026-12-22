@@ -20,6 +20,11 @@ import {
 } from './schemas/diagrams.js';
 import { HealthResponseSchema } from './schemas/health.js';
 import { SetupGuideResponseSchema } from './schemas/setup.js';
+import {
+  InterviewPolishRequestSchema,
+  InterviewPolishResponseSchema,
+  InterviewResponseSchema,
+} from './schemas/interview.js';
 import { SymbolImpactQuerySchema, SymbolImpactResponseSchema } from './schemas/symbol-impact.js';
 import {
   ArchitectureResponseSchema,
@@ -190,6 +195,19 @@ export const apiContract = {
     path: '/api/repositories/:id/setup',
     params: AnalysisIdParamsSchema,
     response: SetupGuideResponseSchema,
+  }),
+  interview: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/interview',
+    params: AnalysisIdParamsSchema,
+    response: InterviewResponseSchema,
+  }),
+  interviewPolish: defineEndpoint({
+    method: 'POST',
+    path: '/api/repositories/:id/interview/polish',
+    params: AnalysisIdParamsSchema,
+    body: InterviewPolishRequestSchema,
+    response: InterviewPolishResponseSchema,
   }),
   report: defineEndpoint({
     method: 'GET',
