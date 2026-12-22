@@ -6,6 +6,19 @@ const posixRoot = '/srv/onboarder';
 const winRoot = 'C:\\Users\\Dev User\\Desktop\\codebase_onboarder';
 
 describe('loadConfig', () => {
+  it('parses TRUST_PROXY into what Express accepts', () => {
+    const trust = (TRUST_PROXY?: string) =>
+      loadConfig(TRUST_PROXY === undefined ? {} : { TRUST_PROXY }, {
+        platform: 'posix',
+        repoRoot: posixRoot,
+      }).server.trustProxy;
+    expect(trust()).toBe('loopback');
+    expect(trust('false')).toBe(false);
+    expect(trust('true')).toBe(true);
+    expect(trust('2')).toBe(2);
+    expect(trust('uniquelocal')).toBe('uniquelocal');
+  });
+
   it('applies defaults with an absolute DATA_DIR under the repo root (POSIX)', () => {
     const config = loadConfig({}, { platform: 'posix', repoRoot: posixRoot });
     expect(config.paths.dataDir).toBe('/srv/onboarder/data');

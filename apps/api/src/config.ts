@@ -93,7 +93,7 @@ export interface Config {
     /** When set, /api requests must send it in the x-api-key header. */
     apiKey: string | null;
     /** Express "trust proxy" setting, so rate limits see real client IPs behind a proxy. */
-    trustProxy: string | number;
+    trustProxy: string | number | boolean;
   };
   logLevel: z.infer<typeof EnvSchema>['LOG_LEVEL'];
   demoMode: boolean;
@@ -216,7 +216,14 @@ export function loadConfig(
         .filter(Boolean),
       bodyLimitBytes: e.BODY_LIMIT_BYTES,
       apiKey: e.API_KEY ?? null,
-      trustProxy: /^\d+$/.test(e.TRUST_PROXY) ? Number(e.TRUST_PROXY) : e.TRUST_PROXY,
+      trustProxy:
+        e.TRUST_PROXY === 'false'
+          ? false
+          : e.TRUST_PROXY === 'true'
+            ? true
+            : /^\d+$/.test(e.TRUST_PROXY)
+              ? Number(e.TRUST_PROXY)
+              : e.TRUST_PROXY,
     },
     logLevel: e.LOG_LEVEL,
     demoMode: e.DEMO_MODE,
