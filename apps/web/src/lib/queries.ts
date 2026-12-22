@@ -27,6 +27,7 @@ export const queryKeys = {
   modules: (id: string, level: number, role: string) =>
     ['analysis', id, 'modules', level, role] as const,
   setup: (id: string) => ['analysis', id, 'setup'] as const,
+  interview: (id: string) => ['analysis', id, 'interview'] as const,
   symbolImpact: (id: string, path: string, symbol: string, depth: number) =>
     ['analysis', id, 'symbol-impact', path, symbol, depth] as const,
   impact: (id: string, path: string, depth: number) =>
@@ -236,6 +237,14 @@ export function useModules(id: string, level: number, role: FileRole | 'all') {
         signal,
       }),
     placeholderData: keepPreviousData,
+    ...stable,
+  });
+}
+
+export function useInterview(id: string) {
+  return useQuery({
+    queryKey: queryKeys.interview(id),
+    queryFn: ({ signal }) => api.interview({ params: { id }, signal }),
     ...stable,
   });
 }

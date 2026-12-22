@@ -8,6 +8,7 @@ import {
 export type TabId =
   | 'overview'
   | 'setup'
+  | 'interview'
   | 'files'
   | 'dependencies'
   | 'architecture'
@@ -31,6 +32,7 @@ export interface TabConfig {
 export const ANALYSIS_TABS: readonly TabConfig[] = [
   { id: 'overview', label: 'Overview', availableFrom: GRAPH_DATA_STAGE },
   { id: 'setup', label: 'Setup', availableFrom: GRAPH_DATA_STAGE },
+  { id: 'interview', label: 'Interview', availableFrom: GRAPH_DATA_STAGE },
   { id: 'files', label: 'Files', availableFrom: GRAPH_DATA_STAGE },
   { id: 'dependencies', label: 'Dependencies', availableFrom: GRAPH_DATA_STAGE },
   { id: 'architecture', label: 'Architecture', availableFrom: GRAPH_DATA_STAGE },

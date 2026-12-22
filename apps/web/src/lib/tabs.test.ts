@@ -9,6 +9,7 @@ describe('tab availability rules', () => {
     expect(ANALYSIS_TABS.map((t) => t.id)).toEqual([
       'overview',
       'setup',
+      'interview',
       'files',
       'dependencies',
       'architecture',
@@ -30,6 +31,7 @@ describe('tab availability rules', () => {
       for (const id of [
         'overview',
         'setup',
+        'interview',
         'files',
         'dependencies',
         'architecture',
