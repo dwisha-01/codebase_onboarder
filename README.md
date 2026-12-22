@@ -17,6 +17,11 @@ proven runtime behavior.
   groups with evidence.
 - **Diagrams**: dependency graph, execution flow from an entry point, module map, change impact; export as JSON,
   SVG or PNG; a downloadable Markdown report.
+- **Setup guide**: "get it running" steps built from the repository files without running anything: stack and
+  package manager, runtime versions, install/run/build/test commands, env variables (from .env examples and from
+  the code), ports and required services, each step marked "backed by evidence" (file and line) or "inferred".
+  Windows/macOS/Linux commands, copy buttons, Markdown download, a "likely to break" list, and a labeled
+  Dockerfile/compose suggestion when the repository has none.
 - **Symbol-level change impact**: select an exported symbol in the Files viewer to see every line that references
   it, direct and transitive dependents (depth 1-10), a safety hint (dependents, tests, entry point, HTTP endpoints)
   and an impact graph you can export. Follows renamed imports, default exports and re-export chains.
@@ -138,6 +143,10 @@ model numbers.
   passed around after import, or code outside the analysis. A use at the top level of a file is shown, but that
   file's own dependents are not followed (use file-level impact for that). Lexical-only languages get file-level
   impact only. Each view lists these blind spots.
+- **Setup guide is read from files, never tried.** Commands come from manifests, scripts, Dockerfiles, compose files
+  and .env examples, or are marked "inferred". Supported stacks: Node (npm, pnpm, yarn, bun), Python (pip, Poetry,
+  Pipenv, uv), Java (Maven, Gradle), Go and Docker. Version checks understand common range syntax only; anything
+  else is left unchecked rather than guessed.
 - **No runtime proof.** Nothing is executed, so graphs, flows and impact show detected static relationships, not
   what happens at runtime. Tests are listed, not run.
 - **Keyword-only test code.** Test files are not embedded, so Ask finds them through keyword matches only.
@@ -196,6 +205,7 @@ smoke test on Ubuntu, and builds and starts the Docker images.
 | GET    | `/api/repositories/:id/impact?path=src/a.ts&maxDepth=3`                   | Files that import it, with distance and import chain (depth 1-10)                                                                                                                                |
 | GET    | `/api/repositories/:id/flow?entry=src/main.ts&depth=3`                    | Static import flow from one file: files by import step, edges marked tree / cross / back (cycle); type-only imports skipped                                                                      |
 | GET    | `/api/repositories/:id/modules?level=1&role=app`                          | Files grouped by directory level, imports aggregated between modules with counts and the underlying imports                                                                                      |
+| GET    | `/api/repositories/:id/setup`                                             | Setup guide: stacks, runtimes, steps (each with evidence or "inferred"), env vars, ports, services, likely-to-break list, generated Docker suggestion; also a section of the Markdown report     |
 | GET    | `/api/repositories/:id/symbol-impact?path=src/a.ts&symbol=foo&maxDepth=3` | Symbol-level impact: references with lines, direct and transitive dependents (cycle-safe), re-exporting files, safety hint, known blind spots; `support: "file_only"` for lexical-only languages |
 | GET    | `/api/repositories/:id/symbols?path=src/a.ts`                             | Symbols of one file (name, kind, lines, exported, parent)                                                                                                                                        |
 | GET    | `/api/repositories/:id/report`                                            | Markdown report built from the stored analysis: `{ filename, markdown, generatedAt }`                                                                                                            |

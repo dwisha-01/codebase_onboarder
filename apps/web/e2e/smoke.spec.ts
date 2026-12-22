@@ -81,3 +81,19 @@ test('symbol impact: select an exported symbol, then open its impact graph', asy
   await expect(page.getByRole('button', { name: 'SVG' })).toBeEnabled();
   expect(errors).toEqual([]);
 });
+
+test('setup guide: steps with evidence, OS switch and Markdown download', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto(`${demo}/setup?os=linux`);
+  await expect(page.getByRole('region', { name: 'Run' }).getByText('npm run dev')).toBeVisible();
+  await expect(page.getByText('cp .env.example .env')).toBeVisible();
+  await page.getByRole('button', { name: 'Windows' }).click();
+  await expect(page.getByText('Copy-Item .env.example .env')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Likely to break' })).toContainText('No lockfile');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download as Markdown' }).click();
+  expect((await download).suggestedFilename()).toBe(
+    'codebase-onboarder-demo-notes-api-setup-windows.md',
+  );
+  expect(errors).toEqual([]);
+});
