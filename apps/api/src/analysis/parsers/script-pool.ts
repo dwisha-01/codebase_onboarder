@@ -1,5 +1,4 @@
 import { Worker } from 'node:worker_threads';
-import { tsxImportArgv } from '../../lib/tsx-loader.js';
 import type { ParsedFile } from '../types.js';
 import { parseScriptBatch } from './index.js';
 import type { ScriptWorkerRequest, ScriptWorkerResponse } from './script-worker.js';
@@ -30,9 +29,12 @@ export function inlineScriptParser(): ScriptParser {
  * thread; only wall time changes. Workers start lazily and are terminated by `close`.
  */
 export function workerScriptParser(size: number): ScriptParser {
-  const ext = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
-  const workerUrl = new URL(`./script-worker.${ext}`, import.meta.url);
-  const execArgv = ext === 'ts' ? tsxImportArgv() : [];
+  // From TypeScript sources the worker starts at an .mjs entry that loads the .ts worker via tsx.
+  const fromSources = import.meta.url.endsWith('.ts');
+  const workerUrl = new URL(
+    fromSources ? './script-worker-entry.mjs' : './script-worker.js',
+    import.meta.url,
+  );
 
   interface Task {
     request: ScriptWorkerRequest;
@@ -47,7 +49,7 @@ export function workerScriptParser(size: number): ScriptParser {
   let closed = false;
 
   const startWorker = (): Worker => {
-    const worker = new Worker(workerUrl, { execArgv });
+    const worker = new Worker(workerUrl);
     worker.on('message', (response: ScriptWorkerResponse) => {
       const task = running.get(worker);
       running.delete(worker);

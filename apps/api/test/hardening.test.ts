@@ -240,13 +240,16 @@ describe('malicious repository content', () => {
   const posix = process.platform !== 'win32';
 
   it('handles deep trees, odd file names, binaries disguised as code and symlinks safely', async () => {
-    const deep = Array.from({ length: 60 }, (_, i) => `d${i}`).join('/');
+    // Windows: 30 levels (the temp folder already uses part of the path budget) and no characters
+    // Windows forbids in file names (" ? * < > | :). POSIX gets the full set.
+    const deep = Array.from({ length: posix ? 60 : 30 }, (_, i) => `d${i}`).join('/');
+    const quoted = posix ? 'src/quote\'s "name".ts' : "src/quote's name.ts";
     const files: Record<string, string> = {
       [`${deep}/leaf.ts`]: 'export const leaf = 1;\n',
       'src/-rf.ts': 'export const dash = 1;\n',
       'src/$(touch pwned).ts': 'export const sub = 1;\n',
       'src/`id`.ts': 'export const tick = 1;\n',
-      'src/quote\'s "name".ts': 'export const q = 1;\n',
+      [quoted]: 'export const q = 1;\n',
       'src/ünïcødé 名前.ts': 'export const u = 1;\n',
       'src/one-line.ts': `export const big = "${'x'.repeat(300_000)}";\n`,
       'src/a.ts': "import { dash } from './-rf';\nexport const a = dash;\n",

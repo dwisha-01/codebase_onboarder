@@ -34,6 +34,8 @@ export function git(cwd: string, args: string[]): string {
       'user.email=fixture@example.com',
       '-c',
       'core.autocrlf=false',
+      '-c',
+      'core.longpaths=true', // deep fixture trees exceed MAX_PATH on Windows
       ...args,
     ],
     {
