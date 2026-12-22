@@ -5,7 +5,7 @@ the results, deletes the clone and shows a dashboard plus an evidence-grounded Q
 analyzed repository's code is **never executed**. Graphs, flows and impact are _detected static relationships_, not
 proven runtime behavior.
 
-![Dependency graph of the bundled demo repository](docs/screenshot.png)
+![Overview dashboard of the bundled demo repository](docs/screenshot.png)
 
 ## Features
 
@@ -181,18 +181,18 @@ Each of these has a test (`apps/api/test/hardening.test.ts`, `analysis-cache.tes
 
 ## Scripts
 
-| Command                                                     | What it does                                                            |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                                 |
-| `pnpm dev:lan`                                              | Same, with the web dev server reachable from your local network         |
-| `pnpm check`                                                | typecheck + lint + format check + tests (what CI runs)                  |
-| `pnpm typecheck` / `pnpm lint` / `pnpm test`                | The parts of `check` on their own                                       |
-| `pnpm test:e2e`                                             | Builds the web app and runs the Playwright smoke test against demo mode |
-| `pnpm models:download [embedding\|generation]`              | Downloads the configured models into `MODEL_CACHE_DIR`                  |
-| `pnpm bench <github-url> [...] [--out file.md]`             | Time and peak memory per pipeline stage                                 |
-| `pnpm retention [--days N] [--dry-run]`                     | Deletes old analyses now (also runs daily inside the API)               |
-| `pnpm verify:analysis <github-url> [--ref <branch-or-tag>]` | Runs the real pipeline on one repository and prints what was stored     |
-| `pnpm spike:generation` / `pnpm spike:embeddings`           | Checks that each model loads and answers on your machine                |
+| Command                                                     | What it does                                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                                                     |
+| `pnpm dev:lan`                                              | Same, with the web dev server reachable from your local network                             |
+| `pnpm check`                                                | typecheck + lint + format check + tests (what CI runs)                                      |
+| `pnpm typecheck` / `pnpm lint` / `pnpm test`                | The parts of `check` on their own                                                           |
+| `pnpm test:e2e`                                             | Builds the web app, runs the Playwright smoke and axe accessibility tests against demo mode |
+| `pnpm models:download [embedding\|generation]`              | Downloads the configured models into `MODEL_CACHE_DIR`                                      |
+| `pnpm bench <github-url> [...] [--out file.md]`             | Time and peak memory per pipeline stage                                                     |
+| `pnpm retention [--days N] [--dry-run]`                     | Deletes old analyses now (also runs daily inside the API)                                   |
+| `pnpm verify:analysis <github-url> [--ref <branch-or-tag>]` | Runs the real pipeline on one repository and prints what was stored                         |
+| `pnpm spike:generation` / `pnpm spike:embeddings`           | Checks that each model loads and answers on your machine                                    |
 
 CI (GitHub Actions) runs install, typecheck, lint, format check and tests on Ubuntu and Windows, the Playwright
 smoke test on Ubuntu, and builds and starts the Docker images.
@@ -311,7 +311,7 @@ Ollama) behind the `GenerationProvider` interface.
 | `/`                                             | Analyze form (same URL/ref rules as the server), three examples, recent analyses, system status badge |
 | `/system`                                       | API, storage, git and model status with fix commands                                                  |
 | `/analysis/:id`                                 | Redirects to `/analysis/:id/overview`                                                                 |
-| `/analysis/:id/overview`                        | Counts, languages, technologies and entry points with evidence; "App only / All files" toggle         |
+| `/analysis/:id/overview`                        | Dashboard: stat cards, language bar, technologies, and "Start here" (entry points, hubs, endpoints)   |
 | `/analysis/:id/files?path=src/a.ts&line=12-20`  | File tree and viewer; the deep link opens the file and highlights the lines                           |
 | `/analysis/:id/dependencies`                    | Internal imports (file:line → file), packages by class, manifests, unknown imports                    |
 | `/analysis/:id/architecture`                    | Directory groups, inferred layers, entry points and technologies, each with evidence files            |
@@ -338,6 +338,12 @@ while nothing changes) and stops at `ready` or `failed`; reloading resumes the s
 usable is set in one place: `apps/web/src/lib/tabs.ts` (scan/graph tabs from `chunking`, Ask from `ready`).
 Large files render 1,000 lines at first with a "Show more" button, and syntax highlighting is skipped above
 8,000 lines or 300 KB.
+
+**Design and keyboard.** Colors (light and dark), type, spacing, radius, shadows and motion are tokens in
+`apps/web/src/design/tokens.ts`; a test checks their contrast in both themes, and `e2e/a11y.spec.ts` runs axe on
+every screen. Tabs are grouped into Explore, Understand and Learn. Shortcuts: `/` focuses the page's search box,
+`g` then `o`/`f`/`s` (and `d`, `r`, `a`, `u`, `i`) switches tabs, `?` lists them all. Before/after screenshots
+at desktop, tablet and 375px: [docs/ui-polish.md](docs/ui-polish.md).
 
 ## Layout
 
