@@ -26,7 +26,7 @@ export function describeError(error: unknown): FriendlyError {
       case 'api_key_required':
         return {
           title: 'This server needs an API key',
-          message: `${error.message} Open System status (top right) to enter it.`,
+          message: `${error.message} Open Status in the top bar and enter it under “Connecting to someone else’s server?”.`,
         };
       case 'rate_limited':
         return { title: 'Too many questions at once', message: error.message };

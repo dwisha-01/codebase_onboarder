@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import type { HealthResponse } from '@onboarder/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SystemStatus } from './system-status';
@@ -51,22 +51,46 @@ function renderWithQuery() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('SystemStatus', () => {
-  it('shows a loading state, then model status with the exact fix command', async () => {
+  it('says in plain words what works, and how to turn on the missing extra', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(JSON.stringify(degraded), { status: 200 })),
     );
     renderWithQuery();
 
-    expect(screen.getByRole('status')).toHaveTextContent(/Checking the API server/);
-    expect(await screen.findByText('Partially ready')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/Checking the server/);
+    expect(
+      await screen.findByRole('heading', { name: 'You can analyze repositories now' }),
+    ).toBeInTheDocument();
+    const analyze = screen.getByRole('heading', { name: /Analyze repositories/ });
+    expect(analyze).toHaveTextContent('Ready');
+    const answers = screen.getByRole('heading', { name: /Written answers in Ask/ });
+    expect(answers).toHaveTextContent('Not installed (optional)');
     expect(screen.getByText('pnpm models:download')).toBeInTheDocument();
-    expect(screen.getByText('C:\\Users\\me\\onboarder\\data')).toBeInTheDocument();
-    expect(screen.getAllByText('present')).toHaveLength(1);
-    expect(screen.getAllByText('missing')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Copy pnpm models:download' })).toBeInTheDocument();
+    // Server internals stay available, folded under "Technical details".
+    const details = screen.getByText('Technical details').closest('details')!;
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details).getByText('C:\\Users\\me\\onboarder\\data')).toBeInTheDocument();
   });
 
-  it('shows an actionable error when the API is unreachable', async () => {
+  it('explains how to fix a missing git', async () => {
+    const noGit = { ...degraded, status: 'ok', git: { ok: false, version: null } };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(noGit), { status: 200 })),
+    );
+    renderWithQuery();
+    expect(
+      await screen.findByRole('heading', { name: 'Something needs fixing before you can analyze' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Analyze repositories/ })).toHaveTextContent(
+      'Needs fixing',
+    );
+    expect(screen.getByText(/Git is not installed/)).toBeInTheDocument();
+  });
+
+  it('shows an actionable error when the server is unreachable', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
@@ -75,7 +99,8 @@ describe('SystemStatus', () => {
     );
     renderWithQuery();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Could not reach the API server/);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/The server is not running/);
+    expect(screen.getByText('pnpm dev')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

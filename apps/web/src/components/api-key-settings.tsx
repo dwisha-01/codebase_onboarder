@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getApiKey, setApiKey } from '@/lib/api-key';
@@ -19,17 +18,16 @@ export function ApiKeySettings() {
     void queryClient.invalidateQueries();
   };
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <KeyRound className="size-4" aria-hidden="true" /> API key
-        </CardTitle>
-        <CardDescription>
-          Only needed when the server was started with API_KEY (for example on a shared or deployed
-          instance). The key is kept in this browser and sent with every request.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <details open={!!saved} className="rounded-lg border border-border">
+      <summary className="text-muted-foreground hover:text-foreground cursor-pointer rounded-lg px-5 py-3 text-sm font-medium">
+        <KeyRound className="mr-1.5 inline size-4 align-[-3px]" aria-hidden="true" />
+        Connecting to someone else’s server?
+      </summary>
+      <div className="flex flex-col gap-3 border-t border-border px-5 py-4">
+        <p className="text-muted-foreground text-sm">
+          Only needed if the person running the server gave you an access key. On your own computer
+          you can skip this. The key is kept in this browser only.
+        </p>
         <form
           className="flex flex-col gap-2 sm:flex-row sm:items-end"
           onSubmit={(e) => {
@@ -62,7 +60,7 @@ export function ApiKeySettings() {
         <p className="text-muted-foreground mt-2 text-xs" aria-live="polite">
           {saved ? 'A key is saved in this browser.' : 'No key saved.'}
         </p>
-      </CardContent>
-    </Card>
+      </div>
+    </details>
   );
 }
