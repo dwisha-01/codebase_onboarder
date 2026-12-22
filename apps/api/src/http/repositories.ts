@@ -16,9 +16,7 @@ export function repositoriesRouter(
     rateLimit({ limit: options.analyzePerHour, windowMs: 3_600_000, name: 'analyze' }),
   );
 
-  registerRoute(router, apiContract.analyzeRepository, ({ body }) => {
-    return { analysisId: analyses.submit(body) };
-  });
+  registerRoute(router, apiContract.analyzeRepository, ({ body }) => analyses.submitOrReuse(body));
 
   registerRoute(router, apiContract.analysisStatus, ({ params }) => {
     const status = analyses.status(params.id);

@@ -18,6 +18,7 @@ import type { EmbeddingProvider } from '../providers/embedding.js';
 import { createEmbeddingProvider, currentModelStatus } from '../providers/index.js';
 import { removeDirectory } from '../ingestion/fs-utils.js';
 import { JobQueue } from './job-queue.js';
+import { resolveRemoteCommit } from '../ingestion/git-clone.js';
 import { runAnalysis, type PipelineDeps } from './pipeline.js';
 import type { AnalysisStore } from './store.js';
 
@@ -99,6 +100,29 @@ export class AnalysisService {
     this.store.create(id, repo, ref);
     this.queue.enqueue(id);
     return id;
+  }
+
+  /**
+   * Like submit, but first asks GitHub which commit the ref points to; if that exact commit was
+   * already analyzed (and is ready), returns that analysis instead of repeating the work. Results
+   * are deterministic per commit, so nothing is lost. When the lookup fails it just submits.
+   */
+  async submitOrReuse(input: AnalyzeRequest): Promise<{ analysisId: string; reused: boolean }> {
+    if (!this.options.gitAvailable) return { analysisId: this.submit(input), reused: false };
+    const repo = parseGitHubUrl(input.url);
+    const ref = input.ref && input.ref.trim() !== '' ? validateRef(input.ref) : null;
+    const { config } = this.options;
+    const commit = await resolveRemoteCommit({
+      gitBinary: config.gitBinary,
+      url:
+        this.options.cloneUrlFor?.({ repoUrl: repo.url, requestedRef: ref }) ?? `${repo.url}.git`,
+      ref,
+      timeoutMs: Math.min(15_000, config.limits.cloneTimeoutMs),
+      allowedProtocols: this.options.allowedProtocols,
+    });
+    const existing = commit ? this.store.findReadyByCommit(repo.url, commit) : null;
+    if (existing) return { analysisId: existing, reused: true };
+    return { analysisId: this.submit(input), reused: false };
   }
 
   /**

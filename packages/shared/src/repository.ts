@@ -111,7 +111,11 @@ export const AnalyzeRequestSchema = z
   });
 export type AnalyzeRequest = z.input<typeof AnalyzeRequestSchema>;
 
-export const AnalyzeResponseSchema = z.object({ analysisId: z.string() });
+export const AnalyzeResponseSchema = z.object({
+  analysisId: z.string(),
+  /** True when this exact commit was already analyzed and that analysis is returned. */
+  reused: z.boolean().optional(),
+});
 export type AnalyzeResponse = z.infer<typeof AnalyzeResponseSchema>;
 
 export const ANALYSIS_STAGES = [

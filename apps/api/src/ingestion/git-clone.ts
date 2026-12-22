@@ -219,3 +219,56 @@ function tooLarge(maxBytes: number): CloneError {
     `Repository is larger than the ${Math.round(maxBytes / (1024 * 1024))} MB clone limit.`,
   );
 }
+
+/**
+ * Asks the remote which commit a branch or tag (or the default branch) points to, without
+ * cloning. Same protocol and credential restrictions as the clone; the URL follows `--`.
+ */
+export function buildLsRemoteArgs(
+  url: string,
+  ref: string | null,
+  allowedProtocols: string[] = ['https'],
+): string[] {
+  const config = [
+    'protocol.allow=never',
+    ...allowedProtocols.map((protocol) => `protocol.${protocol}.allow=always`),
+    'credential.helper=',
+  ];
+  return [...config.flatMap((entry) => ['-c', entry]), 'ls-remote', '--', url, ref ?? 'HEAD'];
+}
+
+/** Picks the commit the clone would check out from `git ls-remote` output (branch before tag). */
+export function pickRemoteCommit(output: string, ref: string | null): string | null {
+  const refs = new Map<string, string>();
+  for (const line of output.split(/\r?\n/)) {
+    const [sha, name] = line.trim().split(/\s+/);
+    if (sha && name && /^[0-9a-f]{40,64}$/.test(sha)) refs.set(name, sha);
+  }
+  if (!ref) return refs.get('HEAD') ?? null;
+  return (
+    refs.get(`refs/heads/${ref}`) ??
+    refs.get(`refs/tags/${ref}^{}`) ?? // annotated tag: the commit it points to
+    refs.get(`refs/tags/${ref}`) ??
+    null
+  );
+}
+
+/** Resolves the remote commit, or null when that is not possible (the caller then just clones). */
+export async function resolveRemoteCommit(options: {
+  gitBinary: string;
+  url: string;
+  ref: string | null;
+  timeoutMs: number;
+  allowedProtocols?: string[];
+}): Promise<string | null> {
+  try {
+    const output = await runFile(
+      options.gitBinary,
+      buildLsRemoteArgs(options.url, options.ref, options.allowedProtocols),
+      { env: gitEnvironment(), timeoutMs: options.timeoutMs },
+    );
+    return pickRemoteCommit(output, options.ref);
+  } catch {
+    return null;
+  }
+}

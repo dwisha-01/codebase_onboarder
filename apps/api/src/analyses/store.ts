@@ -80,6 +80,18 @@ export class AnalysisStore {
     return row ? toJobRow(row) : null;
   }
 
+  /** The newest ready analysis of this repository at exactly this commit, if any. */
+  findReadyByCommit(repoUrl: string, commitSha: string): string | null {
+    const row = this.db
+      .prepare(
+        `SELECT a.id FROM analyses a JOIN jobs j ON j.analysis_id = a.id
+          WHERE a.repo_url = ? AND a.commit_sha = ? AND j.stage = 'ready'
+          ORDER BY a.created_at DESC LIMIT 1`,
+      )
+      .get(repoUrl, commitSha) as { id: string } | undefined;
+    return row?.id ?? null;
+  }
+
   /** Jobs that were not finished when the process stopped. */
   unfinished(): JobRow[] {
     const rows = this.db
