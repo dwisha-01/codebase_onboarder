@@ -17,4 +17,11 @@ export default defineConfig({
       '/healthz': apiTarget,
     },
   },
+  // `vite preview` serves the production build with the same proxy (used by the Playwright smoke test).
+  preview: {
+    proxy: {
+      '/api': apiTarget,
+      '/healthz': apiTarget,
+    },
+  },
 });
