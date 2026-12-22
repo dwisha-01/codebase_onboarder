@@ -86,6 +86,7 @@ export function KeyboardShortcuts() {
         size="icon"
         aria-label="Keyboard shortcuts"
         title="Keyboard shortcuts (?)"
+        className="hidden sm:inline-flex"
         onClick={() => setOpen(true)}
       >
         <Keyboard aria-hidden="true" />

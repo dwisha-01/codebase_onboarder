@@ -14,6 +14,8 @@ export function describeError(error: unknown): FriendlyError {
           title: 'Cannot reach the API server',
           message: 'Make sure it is running (pnpm dev starts it) and try again.',
         };
+      case 'login_required':
+        return { title: 'Please log in', message: 'Your session ended. Log in to continue.' };
       case 'analysis_not_found':
         return {
           title: 'Analysis not found',
