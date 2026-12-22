@@ -19,6 +19,7 @@ import {
   ReportResponseSchema,
 } from './schemas/diagrams.js';
 import { HealthResponseSchema } from './schemas/health.js';
+import { SetupGuideResponseSchema } from './schemas/setup.js';
 import { SymbolImpactQuerySchema, SymbolImpactResponseSchema } from './schemas/symbol-impact.js';
 import {
   ArchitectureResponseSchema,
@@ -183,6 +184,12 @@ export const apiContract = {
     params: AnalysisIdParamsSchema,
     query: SymbolImpactQuerySchema,
     response: SymbolImpactResponseSchema,
+  }),
+  setupGuide: defineEndpoint({
+    method: 'GET',
+    path: '/api/repositories/:id/setup',
+    params: AnalysisIdParamsSchema,
+    response: SetupGuideResponseSchema,
   }),
   report: defineEndpoint({
     method: 'GET',

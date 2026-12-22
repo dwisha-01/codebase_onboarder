@@ -1,6 +1,8 @@
 import {
+  setupGuideMarkdown,
   STATIC_RELATIONSHIPS_NOTE,
   type ArchitectureResponse,
+  type SetupGuideResponse,
   type DependenciesResponse,
   type EndpointsResponse,
   type OverviewResponse,
@@ -16,6 +18,8 @@ export interface ReportData {
   cycles: { id: number; size: number; files: string[] }[];
   parseFailures: { path: string; status: string }[];
   generatedAt: string;
+  /** Setup guide section; omitted when not given. */
+  setup?: SetupGuideResponse;
 }
 
 /** Text safe inside a Markdown table cell. */
@@ -204,6 +208,11 @@ export function buildReport(data: ReportData): string {
     push(`- Cycle ${cycle.id} (${cycle.size} files): ${cycle.files.map(code).join(' -> ')}`);
   }
   push(...more(data.cycles.length, Math.min(20, data.cycles.length)), '');
+
+  if (data.setup) {
+    // The guide's own title becomes "## Setup guide: ..." inside the report.
+    push(setupGuideMarkdown(data.setup, { level: 2 }).trimEnd(), '');
+  }
 
   push('## Setup and run signals', '');
   const signals = overview.runSignals;

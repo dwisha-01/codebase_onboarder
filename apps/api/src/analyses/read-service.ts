@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -6,6 +7,7 @@ import {
   roleOf,
   STATIC_REFERENCES_NOTE,
   STATIC_RELATIONSHIPS_NOTE,
+  type SetupGuideResponse,
   SYMBOL_IMPACT_BLIND_SPOTS,
   type FileRole,
   type SymbolImpactResponse,
@@ -34,7 +36,10 @@ import { buildModules } from '../graph/modules.js';
 import { symbolImpact, type SymbolRow } from '../graph/symbol-impact.js';
 import { HttpError } from '../http/errors.js';
 import { safeJoin } from '../ingestion/fs-utils.js';
+import type { ParsedManifest } from '../ingestion/manifests.js';
+import type { RunSignal } from '../analysis/run-signals.js';
 import { buildReport, reportFilename } from '../report/report.js';
+import { buildSetupGuide } from '../setup/setup-guide.js';
 import { buildSearchTerms, escapeLike, matchingLines } from '../search/search.js';
 import { analysisDataDir } from './pipeline.js';
 
@@ -991,6 +996,70 @@ export class AnalysisReadService {
     };
   }
 
+  /** "Get it running" guide built from the stored analysis; nothing is run (see setup/setup-guide.ts). */
+  setupGuide(id: string): SetupGuideResponse {
+    const row = this.requireReady(id);
+    const files = this.db
+      .prepare('SELECT path, kind, language, text_retained FROM files WHERE analysis_id = ?')
+      .all(id) as { path: string; kind: string; language: string | null; text_retained: number }[];
+    const retained = new Set(files.filter((f) => f.text_retained === 1).map((f) => f.path));
+    const omittedPaths = (
+      this.db.prepare('SELECT path FROM omitted_files WHERE analysis_id = ?').all(id) as {
+        path: string;
+      }[]
+    ).map((r) => r.path);
+    const manifests = (
+      this.db
+        .prepare('SELECT path, ecosystem, data_json, error FROM manifests WHERE analysis_id = ?')
+        .all(id) as { path: string; ecosystem: string; data_json: string; error: string | null }[]
+    ).map(
+      (m) =>
+        ({
+          path: m.path,
+          ecosystem: m.ecosystem,
+          error: m.error,
+          packageName: null,
+          dependencies: [],
+          scripts: [],
+          workspaces: [],
+          ...(JSON.parse(m.data_json) as object),
+        }) as ParsedManifest,
+    );
+    const signals = this.db
+      .prepare('SELECT kind, name, value, path, line FROM run_signals WHERE analysis_id = ?')
+      .all(id) as RunSignal[];
+
+    // Retained text only, read with the same containment checks as the file endpoint.
+    const filesDir = path.join(analysisDataDir(this.config, id), 'files');
+    let realBase: string | null = null;
+    const cache = new Map<string, string | null>();
+    const readText = (filePath: string): string | null => {
+      if (cache.has(filePath)) return cache.get(filePath)!;
+      let text: string | null = null;
+      if (retained.has(filePath)) {
+        try {
+          realBase ??= fsSync.realpathSync(filesDir);
+          const target = safeJoin(filesDir, filePath);
+          const stat = fsSync.lstatSync(target);
+          if (stat.isFile() && fsSync.realpathSync(target).startsWith(realBase + path.sep))
+            text = fsSync.readFileSync(target, 'utf8');
+        } catch {
+          text = null;
+        }
+      }
+      cache.set(filePath, text);
+      return text;
+    };
+    return buildSetupGuide({
+      repository: { owner: row.owner, name: row.name, url: row.repo_url },
+      files: files.map((f) => ({ path: f.path, kind: f.kind, language: f.language })),
+      omittedPaths,
+      manifests,
+      signals,
+      readText,
+    });
+  }
+
   report(id: string, now: Date = new Date()): ReportResponse {
     this.requireReady(id);
     const overview = this.overview(id, 'all');
@@ -1025,6 +1094,7 @@ export class AnalysisReadService {
         cycles,
         parseFailures,
         generatedAt,
+        setup: this.setupGuide(id),
       }),
     };
   }

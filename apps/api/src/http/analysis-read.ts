@@ -28,6 +28,7 @@ export function analysisReadRouter(read: AnalysisReadService): Router {
   registerRoute(router, apiContract.modules, ({ params, query }) =>
     read.modules(params.id, query.level, query.role, query.maxImportsPerEdge),
   );
+  registerRoute(router, apiContract.setupGuide, ({ params }) => read.setupGuide(params.id));
   registerRoute(router, apiContract.symbolImpact, ({ params, query }) =>
     read.symbolImpact(params.id, query.path, query.symbol, query.maxDepth),
   );
