@@ -1,90 +1,203 @@
 # Codebase Onboarder
 
-Paste a public GitHub URL; the server shallow-clones it into a temp folder, **statically** analyzes it,
-saves the results, deletes the clone, and shows an interactive dashboard plus an evidence-grounded Q&A
-that runs on local models. The analyzed repository's code is **never executed**. Graph and impact results
-are _detected static relationships_, not proven runtime behavior.
+Paste a public GitHub URL. The server shallow-clones it into a temporary folder, analyzes it **statically**, saves
+the results, deletes the clone and shows a dashboard plus an evidence-grounded Q&A that runs on local models. The
+analyzed repository's code is **never executed**. Graphs, flows and impact are _detected static relationships_, not
+proven runtime behavior.
 
-> **Status:** Phases 1-8 of 9 are done. The dashboard shows analysis progress, an overview, a file browser with deep
-> links, dependencies, architecture, a dependency graph, execution flow, a module map, change impact, text search, a
-> downloadable Markdown report and **Ask** (evidence-grounded Q&A with local models). Phase 9 (hardening and
-> packaging) is next.
+![Dependency graph of the bundled demo repository](docs/screenshot.png)
 
-## Requirements
+## Features
 
-- Node.js **22.12+** (Node 20 is end-of-life and current native dependencies require 22)
-- pnpm via Corepack (the exact version is pinned in `package.json`)
-- Git on `PATH`
+- **Overview**: languages, technologies with the files that show them, likely entry points with reasons, run
+  signals (scripts, Dockerfile commands, env keys), an "app only / all files" view.
+- **Files** with deep links (`?path=src/app.ts&line=12-20`), parse status, and the reason every omitted file was
+  left out.
+- **Dependencies and architecture**: internal imports, packages by class, unknown imports, layers and directory
+  groups with evidence.
+- **Diagrams**: dependency graph, execution flow from an entry point, module map, change impact; export as JSON,
+  SVG or PNG; a downloadable Markdown report.
+- **Search**: path and full-text search (SQLite FTS5).
+- **Ask**: questions answered from repository evidence with numbered citations that open the cited lines, streamed,
+  validated against the sources, with a fallback to plain excerpts when the model's answer cannot be checked.
+- **Runs anywhere**: Windows, macOS and Linux; local CPU models; Docker compose; a demo mode that works offline.
+- **Hardened**: rate limits, body size limit, clone time and size limits, path-traversal-safe file reads, optional
+  API key, CORS from config, secrets redacted from logs, automatic retention cleanup.
 
-## Quick start (Windows, PowerShell)
+## Quick start
 
-```powershell
+Requirements: Node.js **22.12+**, Git on `PATH`. pnpm comes from Corepack.
+
+Windows (PowerShell) and Linux/macOS use the same five lines:
+
+```
+git clone https://github.com/dwisha-01/codebase_onboarder
+cd codebase_onboarder
 corepack enable
 pnpm install
-pnpm models:download   # once: the embedding and generation models (about 0.5 GB) for Ask
 pnpm dev
 ```
 
-Everything except Ask works without the models; the Ask tab shows the exact command when they are missing.
+Open http://localhost:5173. Everything except Ask works right away. For Ask, download the models once (about
+0.8 GB): `pnpm models:download`. To see a finished analysis without internet or models, start with
+`DEMO_MODE=true` in `.env` and click **Open the demo** on the home page.
 
-Open http://localhost:5173. The API listens on http://127.0.0.1:3001 and Vite proxies `/api` and `/healthz` to it.
-macOS and Linux use the same commands.
+With Docker instead: `docker compose up -d --build`, then open http://localhost:8080 (demo mode is on by default).
+LAN access, tunnels, API keys and deployment: [docs/deployment.md](docs/deployment.md).
 
-**Model download behind HTTPS inspection.** If downloading models fails with
-`SELF_SIGNED_CERT_IN_CHAIN` (antivirus web protection or a school/office proxy re-signs HTTPS),
-let Node trust the Windows certificate store for that terminal session:
+**Model download behind HTTPS inspection.** If `pnpm models:download` fails with `SELF_SIGNED_CERT_IN_CHAIN`
+(antivirus web protection or a school/office proxy re-signs HTTPS), let Node trust the system certificate store
+for that terminal session: `$env:NODE_OPTIONS="--use-system-ca"` (PowerShell) or
+`export NODE_OPTIONS=--use-system-ca`. Do not set `NODE_TLS_REJECT_UNAUTHORIZED=0`; it disables certificate checks.
 
-```powershell
-$env:NODE_OPTIONS="--use-system-ca"
-pnpm spike:embeddings
+Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an absolute path (default:
+`<repo>/data`).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["React dashboard<br/>(Vite, TanStack Query, React Flow)"]
+  end
+  subgraph API["API (Node, Express 5)"]
+    Routes["Routes validated by<br/>the shared zod contract"]
+    Queue["Job queue<br/>(MAX_CONCURRENT_JOBS)"]
+    subgraph Pipeline
+      direction TB
+      Clone["clone<br/>(shallow, https only,<br/>time and size limits)"] --> Scan["scan<br/>(limits, omit reasons)"]
+      Scan --> Analyze["analyze<br/>(TS compiler API,<br/>Tree-sitter, lexical)"]
+      Analyze --> Graph["graph<br/>(fan-in/out, cycles,<br/>entry points)"]
+      Graph --> Chunk["chunk + BM25"]
+      Chunk --> Embed["embed<br/>(jina-embeddings q8)"]
+    end
+    Ask["Ask: intent, hybrid retrieval,<br/>context, Qwen2.5-Coder 0.5B<br/>in a worker, validation"]
+  end
+  DB[("SQLite + FTS5<br/>retained text, vectors")]
+  GH[(GitHub)]
+  UI -- "JSON (gzip) and SSE" --> Routes
+  Routes --> Queue --> Clone
+  GH -. "git clone / ls-remote" .-> Clone
+  Pipeline --> DB
+  Routes --> Ask --> DB
+  Routes --> DB
 ```
 
-Do not set `NODE_TLS_REJECT_UNAUTHORIZED=0`; it disables certificate checks entirely.
+`packages/shared` holds the zod schemas and the endpoint contract; the server validates requests and responses
+against it, and the web client is derived from it. The temporary clone is deleted as soon as scanning ends, and
+later stages work from retained text.
 
-Configuration is optional: copy `.env.example` to `.env`. `DATA_DIR` must be an absolute path
-(default: `<repo>/data`).
+## How Ask works
+
+1. **Intent.** Rules classify the question (code explanation, symbol lookup, architecture, dependency, execution
+   flow, change impact) and match the files and symbols it names against the analysis.
+2. **Evidence.** Hybrid retrieval (vector similarity + BM25, merged with reciprocal rank fusion), plus static
+   analysis facts chosen by intent: declarations and their users, imports, entry-point flow, reverse-import impact.
+3. **Context.** Numbered sources are packed under a token budget measured with the model's own tokenizer.
+   Repository text is treated as untrusted.
+4. **Generation.** Qwen2.5-Coder-0.5B-Instruct (q4, ONNX on the CPU) in a worker thread, streamed over SSE and
+   stopped on timeout or disconnect.
+5. **Validation.** Every `[SOURCE n]` must exist, and every file path and identifier the answer names must appear in
+   the sources it cites. Answers are marked validated, partial or rejected.
+6. **Fallback.** Rejected answers, timeouts or a missing model return the most relevant excerpts instead. Without
+   relevant evidence, the answer says the evidence is insufficient and nothing is generated.
+
+More detail: [Ask in detail](#ask-in-detail).
+
+## Performance
+
+From `pnpm bench` on a 2-vCPU Linux container with the **fake** model providers (Hugging Face was not reachable
+there), so embed and Ask times are lower bounds; the vector counts show the real-model saving. Full numbers,
+method and what was not changed: [docs/performance.md](docs/performance.md).
+
+| Repository        | Files | Vectors computed | Total (clone → first answer) | Peak RSS | Same commit again |
+| ----------------- | ----: | ---------------: | ---------------------------: | -------: | ----------------: |
+| expressjs/express |   216 |        911 → 490 |              4.70 s → 3.37 s |   303 MB |            0.36 s |
+| pallets/flask     |   229 |      1,372 → 860 |              3.99 s → 3.79 s |   288 MB |            0.36 s |
+| nestjs/nest       | 2,837 |   13,508 → 8,358 |              45.9 s → 29.1 s |   670 MB |            0.47 s |
+
+Web: main bundle 1,026 KB → 568 KB (tabs load on demand). Run `pnpm bench <github-url>` on your machine for real
+model numbers.
+
+## Known limitations
+
+- **Small model.** Ask uses a 0.5B-parameter model so it runs on any laptop CPU. It explains one function or finds
+  where something is defined well, and is weaker on questions that need several files. When it cites the wrong
+  source, validation falls back to excerpts rather than showing an unchecked answer. The first question also loads
+  the model and is slower.
+- **Lexical-only languages.** C, C++, C#, Rust, Kotlin, Scala, Swift, PHP, Ruby, Dart, Lua and shell get symbols and
+  imports from a lexical scanner only: no identifier references, so their graphs and impact are less complete.
+- **Static analysis only.** Dynamic imports with computed paths, dependency injection containers, reflection,
+  framework magic and code generated at build time are not seen. Endpoint detection only recognizes common
+  frameworks with literal paths.
+- **No runtime proof.** Nothing is executed, so graphs, flows and impact show detected static relationships, not
+  what happens at runtime. Tests are listed, not run.
+- **Keyword-only test code.** Test files are not embedded, so Ask finds them through keyword matches only.
+- **Scope.** Public GitHub repositories only, one shared optional API key, no accounts, no multi-user isolation.
+  Large repositories are capped (`MAX_FILES`, `MAX_TOTAL_SCAN_BYTES`, `MAX_CHUNKS`); the UI says when results are
+  truncated.
+
+## Security
+
+- Repository code is only read. Git runs without a shell (`execFile`/`spawn` with argument arrays), with the URL
+  after `--`, https only, no credential helpers, no submodules, symlinks checked out as plain files, a clone timeout
+  and a size limit.
+- URLs and refs are validated by the same rules in the browser and the server; file endpoints reject traversal
+  (`..`, absolute paths, encoded separators) and only read retained files.
+- Malicious content is handled: huge, minified and binary files are omitted with a reason, deep trees and odd file
+  names are scanned safely, and repository text is treated as untrusted in Ask prompts.
+- Optional `API_KEY`, CORS origins from config, per-client rate limits on analyze and Ask, a request body limit,
+  and `authorization`, `cookie` and `x-api-key` headers redacted from logs.
+- Retention: analyses older than `RETENTION_DAYS` (default 14) are deleted daily with their chunks, unshared
+  vectors and retained files (`pnpm retention [--days N] [--dry-run]`).
+
+Each of these has a test (`apps/api/test/hardening.test.ts`, `analysis-cache.test.ts` and others).
 
 ## Scripts
 
-| Command                                                     | What it does                                                                            |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                                                 |
-| `pnpm typecheck`                                            | `tsc --noEmit` in every package                                                         |
-| `pnpm lint`                                                 | ESLint, zero warnings allowed                                                           |
-| `pnpm test`                                                 | Vitest in every package (fake model providers, no downloads)                            |
-| `pnpm check`                                                | typecheck + lint + format check + tests                                                 |
-| `pnpm models:download [embedding\|generation]`              | Downloads the configured models into `MODEL_CACHE_DIR`, with progress                   |
-| `pnpm spike:generation`                                     | Loads the generation model in its worker and answers one sample question with citations |
-| `pnpm spike:embeddings`                                     | Downloads the embedding model and checks it loads and gives 768 dims                    |
-| `pnpm verify:analysis <github-url> [--ref <branch-or-tag>]` | Runs the real pipeline on one repository and prints what was stored                     |
+| Command                                                     | What it does                                                            |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                                 |
+| `pnpm dev:lan`                                              | Same, with the web dev server reachable from your local network         |
+| `pnpm check`                                                | typecheck + lint + format check + tests (what CI runs)                  |
+| `pnpm typecheck` / `pnpm lint` / `pnpm test`                | The parts of `check` on their own                                       |
+| `pnpm test:e2e`                                             | Builds the web app and runs the Playwright smoke test against demo mode |
+| `pnpm models:download [embedding\|generation]`              | Downloads the configured models into `MODEL_CACHE_DIR`                  |
+| `pnpm bench <github-url> [...] [--out file.md]`             | Time and peak memory per pipeline stage                                 |
+| `pnpm retention [--days N] [--dry-run]`                     | Deletes old analyses now (also runs daily inside the API)               |
+| `pnpm verify:analysis <github-url> [--ref <branch-or-tag>]` | Runs the real pipeline on one repository and prints what was stored     |
+| `pnpm spike:generation` / `pnpm spike:embeddings`           | Checks that each model loads and answers on your machine                |
 
-## API (so far)
+CI (GitHub Actions) runs install, typecheck, lint, format check and tests on Ubuntu and Windows, the Playwright
+smoke test on Ubuntu, and builds and starts the Docker images.
 
-| Method | Path                                                    | Purpose                                                                                                                                |
-| ------ | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/healthz`                                              | Storage, git and model status                                                                                                          |
-| POST   | `/api/repositories/analyze`                             | Body `{ "url": "https://github.com/owner/name", "ref"?: "v1" }` -> `202 { analysisId }`                                                |
-| GET    | `/api/repositories/:id/status`                          | `{ stage, progress, error, attempts, canRetry, updatedAt }`                                                                            |
-| POST   | `/api/repositories/:id/retry`                           | Re-runs a failed analysis -> `202`                                                                                                     |
-| GET    | `/api/repositories?limit=20`                            | Recent analyses                                                                                                                        |
-| GET    | `/api/repositories/:id/overview`                        | Counts, languages, technologies, entry points, run signals, summary                                                                    |
-| GET    | `/api/repositories/:id/files`                           | File list with parse status, plus omitted files and reasons                                                                            |
-| GET    | `/api/repositories/:id/files/content?path=src/a.ts`     | File text, capped at `FILE_VIEW_MAX_BYTES`, traversal-safe                                                                             |
-| GET    | `/api/repositories/:id/dependencies`                    | Declared packages, external imports by package, unknown imports                                                                        |
-| GET    | `/api/repositories/:id/graph`                           | File dependency graph; filters `directory`, `language`, `minFanIn`, `focus`+`depth`; caps `maxNodes`/`maxEdges` with `truncated: true` |
-| GET    | `/api/repositories/:id/impact?path=src/a.ts&maxDepth=3` | Files that import it, with distance and import chain (depth 1-10)                                                                      |
-| GET    | `/api/repositories/:id/flow?entry=src/main.ts&depth=3`  | Static import flow from one file: files by import step, edges marked tree / cross / back (cycle); type-only imports skipped            |
-| GET    | `/api/repositories/:id/modules?level=1&role=app`        | Files grouped by directory level, imports aggregated between modules with counts and the underlying imports                            |
-| GET    | `/api/repositories/:id/symbols?path=src/a.ts`           | Symbols of one file (name, kind, lines, exported, parent)                                                                              |
-| GET    | `/api/repositories/:id/report`                          | Markdown report built from the stored analysis: `{ filename, markdown, generatedAt }`                                                  |
-| GET    | `/api/repositories/:id/architecture`                    | Layers, directory groups, technologies with evidence, entry points                                                                     |
-| GET    | `/api/repositories/:id/endpoints`                       | Detected HTTP endpoints                                                                                                                |
-| GET    | `/api/repositories/:id/search?q=...&mode=all`           | Path search plus FTS5 content search with line numbers (`mode`: all, path, content)                                                    |
-| GET    | `/api/repositories/:id/ask-index`                       | Q&A index state: `pending`, `indexing`, `ready` or `unavailable` (with reason and fix command), chunk and vector counts                |
-| POST   | `/api/repositories/:id/ask`                             | Body `{ "question": "...", "conversationId"?: "..." }` -> answer, sources, validation, steps, evidence and generation status           |
-| POST   | `/api/repositories/:id/ask/stream`                      | Same as `/ask`, streamed as Server-Sent Events: `step`_, `sources`, `token`_, then `final` (or `error`)                                |
-| GET    | `/api/repositories/:id/conversations/:conversationId`   | Earlier turns of a conversation (expires `CONVERSATION_TTL_HOURS` after its last turn)                                                 |
-| GET    | `/api/repositories/:id/semantic-search?q=...&limit=10`  | Hybrid retrieval over chunks (vectors + BM25, reciprocal rank fusion) with file, line range and scores                                 |
+## API reference
+
+| Method | Path                                                    | Purpose                                                                                                                                  |
+| ------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/healthz`                                              | Storage, git and model status                                                                                                            |
+| POST   | `/api/repositories/analyze`                             | Body `{ "url": "https://github.com/owner/name", "ref"?: "v1" }` -> `202 { analysisId, reused }` (`reused`: same commit already analyzed) |
+| GET    | `/api/repositories/:id/status`                          | `{ stage, progress, error, attempts, canRetry, updatedAt }`                                                                              |
+| POST   | `/api/repositories/:id/retry`                           | Re-runs a failed analysis -> `202`                                                                                                       |
+| GET    | `/api/repositories?limit=20`                            | Recent analyses                                                                                                                          |
+| GET    | `/api/repositories/:id/overview`                        | Counts, languages, technologies, entry points, run signals, summary                                                                      |
+| GET    | `/api/repositories/:id/files`                           | File list with parse status, plus omitted files and reasons                                                                              |
+| GET    | `/api/repositories/:id/files/content?path=src/a.ts`     | File text, capped at `FILE_VIEW_MAX_BYTES`, traversal-safe                                                                               |
+| GET    | `/api/repositories/:id/dependencies`                    | Declared packages, external imports by package, unknown imports                                                                          |
+| GET    | `/api/repositories/:id/graph`                           | File dependency graph; filters `directory`, `language`, `minFanIn`, `focus`+`depth`; caps `maxNodes`/`maxEdges` with `truncated: true`   |
+| GET    | `/api/repositories/:id/impact?path=src/a.ts&maxDepth=3` | Files that import it, with distance and import chain (depth 1-10)                                                                        |
+| GET    | `/api/repositories/:id/flow?entry=src/main.ts&depth=3`  | Static import flow from one file: files by import step, edges marked tree / cross / back (cycle); type-only imports skipped              |
+| GET    | `/api/repositories/:id/modules?level=1&role=app`        | Files grouped by directory level, imports aggregated between modules with counts and the underlying imports                              |
+| GET    | `/api/repositories/:id/symbols?path=src/a.ts`           | Symbols of one file (name, kind, lines, exported, parent)                                                                                |
+| GET    | `/api/repositories/:id/report`                          | Markdown report built from the stored analysis: `{ filename, markdown, generatedAt }`                                                    |
+| GET    | `/api/repositories/:id/architecture`                    | Layers, directory groups, technologies with evidence, entry points                                                                       |
+| GET    | `/api/repositories/:id/endpoints`                       | Detected HTTP endpoints                                                                                                                  |
+| GET    | `/api/repositories/:id/search?q=...&mode=all`           | Path search plus FTS5 content search with line numbers (`mode`: all, path, content)                                                      |
+| GET    | `/api/repositories/:id/ask-index`                       | Q&A index state: `pending`, `indexing`, `ready` or `unavailable` (with reason and fix command), chunk and vector counts                  |
+| POST   | `/api/repositories/:id/ask`                             | Body `{ "question": "...", "conversationId"?: "..." }` -> answer, sources, validation, steps, evidence and generation status             |
+| POST   | `/api/repositories/:id/ask/stream`                      | Same as `/ask`, streamed as Server-Sent Events: `step`_, `sources`, `token`_, then `final` (or `error`)                                  |
+| GET    | `/api/repositories/:id/conversations/:conversationId`   | Earlier turns of a conversation (expires `CONVERSATION_TTL_HOURS` after its last turn)                                                   |
+| GET    | `/api/repositories/:id/semantic-search?q=...&limit=10`  | Hybrid retrieval over chunks (vectors + BM25, reciprocal rank fusion) with file, line range and scores                                   |
 
 Stages: `queued -> cloning -> scanning -> analyzing -> graphing -> chunking -> embedding -> ready | failed`. Read endpoints return `409 analysis_not_ready` until graph data is stored (from `chunking` on), and
 every response about relationships includes `"note": "Detected static relationships, not runtime behavior."`
@@ -118,7 +231,9 @@ source files at symbol boundaries (a long class is split at its methods), Markdo
 top-level sections, and anything else into 60-line windows with 10 lines of overlap. Lock files and generated files
 are skipped; at most `MAX_CHUNKS` chunks are kept, application code first.
 
-The `embedding` stage embeds chunks in batches of `EMBEDDING_BATCH_SIZE`. Vectors are cached by
+The `embedding` stage embeds chunks in batches of `EMBEDDING_BATCH_SIZE`. Chunks from test files and tiny files
+(a single chunk under 80 non-whitespace characters) are indexed by keyword only: they stay in BM25 search and can
+still be Ask evidence, but get no vector (see [docs/performance.md](docs/performance.md)). Vectors are cached by
 (embedding model id, sha256 of the embedded text), so analyzing the same code again reuses them and switching
 models never mixes vectors. If the embedding model is not downloaded, or embedding fails, the analysis still
 finishes and the dashboard works; only Ask is marked `unavailable`, with the reason and the fix command. After
@@ -127,7 +242,7 @@ finishes and the dashboard works; only Ask is marked `unavailable`, with the rea
 Retrieval is hybrid: cosine similarity over vectors plus BM25 over a word-level FTS5 index of chunks (identifiers are
 also split, so "user" matches `getUserById`), merged with reciprocal rank fusion (k = 60).
 
-## Ask (evidence-grounded Q&A)
+## Ask in detail
 
 Each question goes through the same steps, and the response lists them (`steps`) so the UI can show how the answer
 was found:
@@ -200,6 +315,12 @@ Large files render 1,000 lines at first with a "Show more" button, and syntax hi
 apps/api         Express 5 API: config, SQLite, health, model providers
 apps/web         React + Vite + Tailwind + shadcn/ui dashboard
 packages/shared  zod schemas, the endpoint contract, and the typed client derived from it
+```
+
+```
+demo/sample-repo  The bundled demo repository (analyzed locally in DEMO_MODE, never executed)
+docker/           Dockerfiles and the nginx config for the web container
+docs/             Deployment guide, performance numbers, benchmark output
 ```
 
 The API contract lives in `packages/shared/src/contract.ts`. The server registers routes from it and

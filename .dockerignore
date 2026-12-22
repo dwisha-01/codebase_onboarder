@@ -8,4 +8,4 @@ data
 .github
 .env
 *.bundle
-docs/screenshots/*.tmp
+
