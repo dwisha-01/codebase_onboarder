@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AskResponse } from '@onboarder/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Router } from 'wouter';
@@ -71,6 +71,16 @@ describe('TurnView', () => {
     expect(citation).toHaveAttribute('href', `/analysis/${ID}/files?path=src/users.ts&line=7-9`);
     expect(screen.getByRole('link', { name: 'src/users.ts:7-9' })).toBeInTheDocument();
     expect(screen.getByText('writeRow').tagName).toBe('CODE');
+  });
+
+  it('explains a validation badge in one line when tapped', () => {
+    wrap(<TurnView analysisId={ID} response={response()} index={0} />);
+    const badge = screen.getByRole('button', { name: 'Validated against sources' });
+    expect(badge).toHaveAttribute('aria-expanded', 'false');
+    expect(badge).toHaveAccessibleDescription(/Every citation exists/);
+    fireEvent.click(badge);
+    expect(badge).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Every citation exists/)).not.toHaveClass('sr-only');
   });
 
   it('labels paraphrases and shows excerpts plus the fix command when the model is missing', () => {
@@ -215,5 +225,42 @@ describe('AskTab', () => {
     ) as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({ question: 'What does saveUser do?' });
     expect(screen.getAllByText('What does saveUser do?')).toHaveLength(1);
+  });
+
+  it('sends a clicked example question and shows a stop button while it streams', async () => {
+    const encoder = new TextEncoder();
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/ask-index')) return Response.json(indexReady);
+      if (url.endsWith('/ask/stream'))
+        // Sends one step and then stays open until the request is aborted.
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                encoder.encode(
+                  `event: step\ndata: ${JSON.stringify({ type: 'step', step: { label: 'Searched the code', detail: '' } })}\n\n`,
+                ),
+              );
+              init?.signal?.addEventListener('abort', () =>
+                controller.error(new DOMException('Aborted', 'AbortError')),
+              );
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        );
+      throw new Error(`unexpected ${url}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    wrap(<AskTab id={ID} />);
+
+    const examples = await screen.findByRole('list', { name: 'Example questions' });
+    fireEvent.click(within(examples).getByRole('button', { name: /What does this project do\?/ }));
+    const stop = await screen.findByRole('button', { name: 'Stop generating' });
+    const [, init] = fetchMock.mock.calls.find(([url]) =>
+      String(url).endsWith('/ask/stream'),
+    ) as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ question: 'What does this project do?' });
+    fireEvent.click(stop);
+    expect(await screen.findByText(/Stopped\. Ask again/)).toBeInTheDocument();
   });
 });

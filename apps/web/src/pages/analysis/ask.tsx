@@ -1,20 +1,36 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Copy, Loader2, MessageSquarePlus, Send, Square } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Bot,
+  CircleHelp,
+  FileText,
+  Info,
+  Loader2,
+  MessageSquarePlus,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  type LucideIcon,
+} from 'lucide-react';
 import type {
   AskResponse,
   AskSource,
   ConversationResponse,
   InvestigationStep,
 } from '@onboarder/shared';
-import { Fragment, useMemo, useState, type KeyboardEvent } from 'react';
+import { Fragment, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { FileLink } from '@/components/file-link';
 import { ErrorState, LoadingBlock } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
+import { CopyButton } from '@/components/code-block';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { parseAnswer, type AnswerPart } from '@/lib/answer-format';
 import { useAskStream } from '@/lib/ask-stream';
 import { fileHref } from '@/lib/deep-link';
@@ -31,19 +47,15 @@ const SUGGESTIONS = [
 ];
 
 export function CopyCommand({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
   return (
-    <div className="bg-muted flex items-center gap-2 rounded-md px-3 py-2">
-      <code className="flex-1 font-mono text-sm">{command}</code>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="size-7"
-        aria-label={copied ? 'Copied' : `Copy ${command}`}
-        onClick={() => void navigator.clipboard?.writeText(command).then(() => setCopied(true))}
+    <div className="bg-code-bg flex items-center gap-2 rounded-md border border-border px-3 py-2">
+      <code
+        tabIndex={0}
+        className="min-w-0 flex-1 overflow-x-auto rounded font-mono text-sm whitespace-nowrap"
       >
-        <Copy className="size-3.5" aria-hidden="true" />
-      </Button>
+        {command}
+      </code>
+      <CopyButton text={command} label={`Copy ${command}`} what="Command" />
     </div>
   );
 }
@@ -84,7 +96,7 @@ function Inline({
           ? `Source ${part.n}: ${source.label}`
           : `Source ${part.n} (does not exist)`;
         const className =
-          'mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-sky-100 px-1 align-text-top font-mono text-[10px] font-medium text-sky-800 no-underline hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-200';
+          'mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded border border-info/40 bg-info-soft px-1 align-text-top font-mono text-[10px] font-medium text-info-strong no-underline hover:border-info';
         if (href)
           return (
             <Link key={i} href={href} className={className} aria-label={label} title={label}>
@@ -95,7 +107,10 @@ function Inline({
           <a
             key={i}
             href={`#${anchor}-source-${part.n}`}
-            className={cn(className, !source && 'bg-destructive/20 text-destructive')}
+            className={cn(
+              className,
+              !source && 'border-danger/40 bg-danger-soft text-danger-strong',
+            )}
             aria-label={label}
             title={label}
           >
@@ -140,27 +155,93 @@ export function AnswerText({
   );
 }
 
+/** A badge whose meaning is one tap or hover away (tap toggles a line of text under it). */
+function ExplainedBadge({
+  variant,
+  icon: Icon,
+  label,
+  explanation,
+}: {
+  variant: 'success' | 'warning' | 'secondary' | 'outline' | 'info';
+  icon: LucideIcon;
+  label: string;
+  explanation: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <span className="contents">
+      <TooltipProvider delayDuration={200}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-describedby={id}
+              onClick={() => setOpen((v) => !v)}
+              className="rounded-md"
+            >
+              <Badge variant={variant} className="cursor-help gap-1">
+                <Icon className="size-3" aria-hidden="true" />
+                {label}
+              </Badge>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">{explanation}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+      <span id={id} className={cn('text-muted-foreground basis-full text-xs', !open && 'sr-only')}>
+        {explanation}
+      </span>
+    </span>
+  );
+}
+
 export function StatusBadges({ response }: { response: AskResponse }) {
   const { validation, mode } = response;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {mode === 'generated' && validation.status === 'validated' && (
-        <Badge
+        <ExplainedBadge
           variant="success"
-          title="Every citation exists and every named file and identifier appears in the cited sources."
-        >
-          Validated against sources
-        </Badge>
+          icon={ShieldCheck}
+          label="Validated against sources"
+          explanation="Every citation exists and every named file and identifier appears in the cited sources."
+        />
       )}
       {mode === 'generated' && validation.status === 'partial' && (
-        <Badge variant="warning" title={validation.issues.map((i) => i.detail).join(' ')}>
-          Partly verified (paraphrase)
-        </Badge>
+        <ExplainedBadge
+          variant="warning"
+          icon={ShieldAlert}
+          label="Partly verified (paraphrase)"
+          explanation="Some names in this answer were not found in its cited sources; check them before relying on them."
+        />
       )}
-      {mode === 'extractive' && <Badge variant="secondary">Excerpts only</Badge>}
-      {mode === 'insufficient' && <Badge variant="outline">Insufficient evidence</Badge>}
+      {mode === 'extractive' && (
+        <ExplainedBadge
+          variant="secondary"
+          icon={FileText}
+          label="Excerpts only"
+          explanation="No model wrote this answer: these are the most relevant code excerpts, quoted as they are."
+        />
+      )}
+      {mode === 'insufficient' && (
+        <ExplainedBadge
+          variant="outline"
+          icon={CircleHelp}
+          label="Insufficient evidence"
+          explanation="The repository did not contain enough matching evidence to answer this question."
+        />
+      )}
       <Badge variant="outline">{response.intent.replace('_', ' ')}</Badge>
-      {response.evidenceStatus === 'limited' && <Badge variant="outline">Limited evidence</Badge>}
+      {response.evidenceStatus === 'limited' && (
+        <ExplainedBadge
+          variant="outline"
+          icon={Info}
+          label="Limited evidence"
+          explanation="Only a few sources matched, so the answer may be incomplete."
+        />
+      )}
     </div>
   );
 }
@@ -171,7 +252,7 @@ function GenerationNotice({ response }: { response: AskResponse }) {
     return (
       <div
         role="note"
-        className="flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+        className="flex flex-col gap-2 rounded-md border border-note-border bg-note text-note-foreground p-3 text-sm"
       >
         <p>{g.message} Install it, then restart the API to get written answers:</p>
         {g.fixCommand && <CopyCommand command={g.fixCommand} />}
@@ -180,7 +261,10 @@ function GenerationNotice({ response }: { response: AskResponse }) {
   }
   if (g.status === 'timeout' || g.status === 'failed' || g.status === 'busy') {
     return (
-      <p role="note" className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+      <p
+        role="note"
+        className="rounded-md border border-note-border bg-note text-note-foreground p-2 text-xs"
+      >
         {g.message}
       </p>
     );
@@ -207,45 +291,47 @@ function SourceList({
 }) {
   if (sources.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <h4 className="text-muted-foreground text-xs font-medium">Sources</h4>
-      <ol className="flex flex-col gap-1 text-xs">
-        {sources.map((source) => (
-          <li
-            key={source.n}
-            id={`${anchor}-source-${source.n}`}
-            className="flex flex-wrap items-baseline gap-x-2 scroll-mt-20"
-          >
-            <span className="text-muted-foreground w-5 shrink-0 text-right font-mono">
-              {source.n}
-            </span>
-            {source.path ? (
-              <FileLink
-                analysisId={analysisId}
-                path={source.path}
-                line={
-                  source.startLine && source.endLine
-                    ? { start: source.startLine, end: source.endLine }
-                    : null
-                }
-              />
-            ) : (
-              <span className="font-medium">Static analysis: {source.label}</span>
-            )}
-            {source.symbol && <code className="text-muted-foreground">{source.symbol}</code>}
-            {source.kind === 'analysis' && source.relatedPaths.length > 0 && (
-              <span className="text-muted-foreground flex flex-wrap gap-x-2">
-                about{' '}
-                {source.relatedPaths.slice(0, 6).map((p) => (
-                  <FileLink key={p} analysisId={analysisId} path={p} />
-                ))}
-                {source.relatedPaths.length > 6 && (
-                  <span>and {source.relatedPaths.length - 6} more</span>
-                )}
+      <ol className="flex flex-wrap gap-1.5 text-xs">
+        {sources.map((source) => {
+          const line =
+            source.startLine && source.endLine
+              ? { start: source.startLine, end: source.endLine }
+              : null;
+          return (
+            <li
+              key={source.n}
+              id={`${anchor}-source-${source.n}`}
+              className="bg-muted/60 flex max-w-full min-w-0 scroll-mt-40 items-center gap-1.5 rounded-full border border-border py-0.5 pr-2.5 pl-0.5"
+              title={source.kind === 'analysis' ? source.relatedPaths.join(', ') : undefined}
+            >
+              <span className="bg-info-soft text-info-strong grid size-5 shrink-0 place-items-center rounded-full font-mono text-[10px] font-medium">
+                {source.n}
               </span>
-            )}
-          </li>
-        ))}
+              {source.path ? (
+                <FileLink
+                  analysisId={analysisId}
+                  path={source.path}
+                  line={line}
+                  className="truncate"
+                />
+              ) : (
+                <span className="truncate font-medium">Static analysis: {source.label}</span>
+              )}
+              {source.symbol && (
+                <code className="text-muted-foreground hidden truncate sm:inline">
+                  {source.symbol}
+                </code>
+              )}
+              {source.kind === 'analysis' && source.relatedPaths.length > 0 && (
+                <span className="text-muted-foreground shrink-0">
+                  · {source.relatedPaths.length} file{source.relatedPaths.length === 1 ? '' : 's'}
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </div>
   );
@@ -272,8 +358,28 @@ function Steps({ steps, open }: { steps: InvestigationStep[]; open?: boolean }) 
 
 function Question({ text }: { text: string }) {
   return (
-    <div className="bg-primary text-primary-foreground max-w-[85%] self-end rounded-lg px-3 py-2 text-sm whitespace-pre-wrap">
-      {text}
+    <div className="flex justify-end">
+      <p className="bg-primary text-primary-foreground max-w-[85%] rounded-2xl rounded-br-md px-4 py-2 text-sm whitespace-pre-wrap shadow-sm">
+        <span className="sr-only">You asked: </span>
+        {text}
+      </p>
+    </div>
+  );
+}
+
+/** The assistant side of a turn: an avatar and a bubble. */
+function AnswerBubble({ children, busy }: { children: ReactNode; busy?: boolean }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <span
+        aria-hidden="true"
+        className="bg-accent text-accent-foreground mt-0.5 grid size-7 shrink-0 place-items-center rounded-full"
+      >
+        <Bot className={cn('size-4', busy && 'motion-safe:animate-pulse')} />
+      </span>
+      <div className="bg-card flex min-w-0 flex-1 flex-col gap-3 rounded-2xl rounded-tl-md border border-border p-4 shadow-sm">
+        {children}
+      </div>
     </div>
   );
 }
@@ -291,7 +397,7 @@ export function TurnView({
   return (
     <article className="flex flex-col gap-3" aria-label={`Question ${index + 1}`}>
       <Question text={response.question} />
-      <div className="flex flex-col gap-3 rounded-lg border p-3">
+      <AnswerBubble>
         <StatusBadges response={response} />
         <AnswerText
           text={response.answer}
@@ -310,21 +416,25 @@ export function TurnView({
                 line={{ start: excerpt.startLine, end: excerpt.endLine }}
               />
             </figcaption>
-            <pre className="bg-muted max-h-72 overflow-auto rounded-md p-2 font-mono text-xs">
+            <pre
+              tabIndex={0}
+              aria-label={`Excerpt ${excerpt.n}: ${excerpt.path}`}
+              className="bg-code-bg max-h-72 overflow-auto rounded-md border border-border p-2 font-mono text-xs"
+            >
               {excerpt.text}
             </pre>
           </figure>
         ))}
         <SourceList analysisId={analysisId} sources={response.sources} anchor={anchor} />
         <Steps steps={response.steps} />
-      </div>
+      </AnswerBubble>
     </article>
   );
 }
 
 function IndexGate({ id, children }: { id: string; children: React.ReactNode }) {
   const index = useAskIndex(id);
-  if (index.isPending) return <LoadingBlock rows={4} label="Checking the Q&A index" />;
+  if (index.isPending) return <LoadingBlock rows={4} label="Checking the Q&A index" shape="chat" />;
   if (index.isError) return <ErrorState error={index.error} onRetry={() => void index.refetch()} />;
   const data = index.data;
   if (data.state === 'ready') return <>{children}</>;
@@ -421,7 +531,7 @@ function Chat({ id }: { id: string }) {
   };
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <p className="text-muted-foreground text-sm">
         Answers use only evidence from this repository: retrieved code plus static-analysis facts,
         cited as numbered sources that open in the Files tab. A small local model writes them and
@@ -429,10 +539,10 @@ function Chat({ id }: { id: string }) {
       </p>
 
       {conversationId && conversation.isPending && (
-        <LoadingBlock rows={3} label="Loading conversation" />
+        <LoadingBlock rows={3} label="Loading conversation" shape="chat" />
       )}
       {expired && (
-        <p role="note" className="rounded-md border p-2 text-xs">
+        <p role="note" className="rounded-md border border-border p-2 text-xs">
           That conversation has expired, so your next question starts a new one.
         </p>
       )}
@@ -444,12 +554,17 @@ function Chat({ id }: { id: string }) {
       {state.status !== 'idle' && state.status !== 'done' && (
         <article className="flex flex-col gap-3" aria-live="polite" aria-busy={streaming}>
           <Question text={state.question} />
-          <div className="flex flex-col gap-3 rounded-lg border p-3">
+          <AnswerBubble busy={streaming}>
             {streaming && (
-              <p className="text-muted-foreground flex items-center gap-2 text-xs">
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                {state.steps.at(-1)?.label ?? 'Starting'}...
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-muted-foreground flex items-center gap-2 text-xs">
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  {state.steps.at(-1)?.label ?? 'Starting'}...
+                </p>
+                <Button type="button" variant="outline" size="sm" onClick={stop}>
+                  <Square className="fill-current" aria-hidden="true" /> Stop generating
+                </Button>
+              </div>
             )}
             {state.text && (
               <AnswerText text={state.text} analysisId={id} sources={state.sources} anchor="live" />
@@ -462,59 +577,97 @@ function Chat({ id }: { id: string }) {
             {state.status === 'error' && <ErrorState error={state.error} />}
             <SourceList analysisId={id} sources={state.sources} anchor="live" />
             <Steps steps={state.steps} open />
-          </div>
+          </AnswerBubble>
         </article>
       )}
 
       {turns.length === 0 && state.status === 'idle' && (
-        <div className="flex flex-wrap gap-2" aria-label="Example questions">
-          {SUGGESTIONS.map((s) => (
-            <Button key={s} variant="outline" size="sm" onClick={() => submit(s)}>
-              {s}
-            </Button>
-          ))}
-        </div>
+        <section
+          aria-labelledby="ask-examples"
+          className="flex flex-col items-center gap-4 py-6 text-center"
+        >
+          <span className="bg-accent text-accent-foreground grid size-12 place-items-center rounded-full">
+            <Sparkles className="size-6" aria-hidden="true" />
+          </span>
+          <div className="flex flex-col gap-1">
+            <h2 id="ask-examples" className="text-lg font-semibold">
+              Ask anything about this code
+            </h2>
+            <p className="text-muted-foreground text-sm">Start with an example question:</p>
+          </div>
+          <ul className="grid w-full gap-2 sm:grid-cols-2" aria-label="Example questions">
+            {SUGGESTIONS.map((s) => (
+              <li key={s}>
+                <button
+                  type="button"
+                  onClick={() => submit(s)}
+                  className="bg-card hover:border-primary/50 hover:bg-accent/40 flex h-full w-full items-center justify-between gap-2 rounded-xl border border-border px-4 py-3 text-left text-sm shadow-sm transition-colors duration-(--duration-fast)"
+                >
+                  {s}
+                  <ArrowUpRight
+                    className="text-muted-foreground size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <form
-        className="bg-background sticky bottom-0 flex flex-col gap-2 border-t pt-3 pb-1"
+        className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky bottom-0 z-10 -mx-1 flex flex-col gap-1.5 px-1 pt-2 pb-3 backdrop-blur"
         onSubmit={(e) => {
           e.preventDefault();
           submit(input);
         }}
       >
-        <Label htmlFor="ask-input">
+        <Label htmlFor="ask-input" className="sr-only">
           {turns.length > 0 ? 'Ask a follow-up question' : 'Ask about this repository'}
         </Label>
-        <textarea
-          id="ask-input"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKeyDown}
-          rows={2}
-          maxLength={1000}
-          placeholder="e.g. Where is the request router defined?"
-          aria-describedby="ask-help"
-          className="border-input focus-visible:border-ring focus-visible:ring-ring/50 min-h-16 w-full resize-y rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-[3px]"
-        />
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="bg-card focus-within:border-ring flex items-end gap-2 rounded-2xl border border-input p-2 shadow-md">
+          <textarea
+            id="ask-input"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={onKeyDown}
+            rows={2}
+            maxLength={1000}
+            data-shortcut="search"
+            placeholder={
+              turns.length > 0
+                ? 'Ask a follow-up question…'
+                : 'e.g. Where is the request router defined?'
+            }
+            aria-describedby="ask-help"
+            className="max-h-48 min-h-12 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm focus-visible:outline-none"
+          />
           {streaming ? (
-            <Button type="button" variant="outline" onClick={stop}>
-              <Square aria-hidden="true" /> Stop
+            <Button type="button" variant="destructive" onClick={stop} className="shrink-0">
+              <Square className="fill-current" aria-hidden="true" /> Stop
             </Button>
           ) : (
-            <Button type="submit" disabled={input.trim().length < 3}>
+            <Button type="submit" disabled={input.trim().length < 3} className="shrink-0">
               <Send aria-hidden="true" /> Ask
             </Button>
           )}
-          {(turns.length > 0 || conversationId) && (
-            <Button type="button" variant="ghost" onClick={newConversation} disabled={streaming}>
-              <MessageSquarePlus aria-hidden="true" /> New conversation
-            </Button>
-          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 px-1">
           <span id="ask-help" className="text-muted-foreground text-xs">
             Enter sends, Shift+Enter adds a line.
           </span>
+          {(turns.length > 0 || conversationId) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={newConversation}
+              disabled={streaming}
+              className="ml-auto"
+            >
+              <MessageSquarePlus aria-hidden="true" /> New conversation
+            </Button>
+          )}
         </div>
       </form>
     </div>
