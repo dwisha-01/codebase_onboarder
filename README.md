@@ -51,7 +51,8 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:5173. Everything except Ask works right away. For Ask, download the models once (about
+Open http://localhost:5173 and create an account (email and password; each account sees only its own analyses).
+Everything except Ask works right away. For Ask, download the models once (about
 0.8 GB): `pnpm models:download`. To see a finished analysis without internet or models, start with
 `DEMO_MODE=true` in `.env` and click **Open the demo** on the home page.
 
@@ -159,9 +160,26 @@ model numbers.
 - **No runtime proof.** Nothing is executed, so graphs, flows and impact show detected static relationships, not
   what happens at runtime. Tests are listed, not run.
 - **Keyword-only test code.** Test files are not embedded, so Ask finds them through keyword matches only.
-- **Scope.** Public GitHub repositories only, one shared optional API key, no accounts, no multi-user isolation.
+- **Scope.** Public GitHub repositories only. Accounts keep each user's analyses and Ask conversations apart, but
+  there is no password reset or email verification yet (the server owner can delete an account in the database).
   Large repositories are capped (`MAX_FILES`, `MAX_TOTAL_SCAN_BYTES`, `MAX_CHUNKS`); the UI says when results are
   truncated.
+
+## Accounts
+
+Login is required by default (`AUTH_REQUIRED=true`). People sign up with a name, email and password, or with
+**Continue with GitHub** when `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are set (create an OAuth app at
+github.com/settings/developers with the callback URL `<PUBLIC_WEB_URL>/api/auth/github/callback`; the default
+`PUBLIC_WEB_URL` is `http://localhost:5173`). Each user sees only the analyses they started; an analysis of the
+same commit is reused across users but linked to each one, and other users' analysis ids return 404. Set
+`AUTH_REQUIRED=false` for a personal setup without accounts.
+
+- Passwords are hashed with scrypt (N=2^15, r=8, p=1, random salt; Node's built-in crypto). Logins are rate
+  limited per client, and an unknown email takes as long to reject as a wrong password.
+- Sessions are random 256-bit tokens in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS); only their
+  SHA-256 is stored, and logging out deletes the session on the server.
+- GitHub sign-in uses a one-time `state` cookie, asks only for `read:user`, matches accounts by GitHub's numeric id
+  (never by email), and does not keep the GitHub token.
 
 ## Security
 

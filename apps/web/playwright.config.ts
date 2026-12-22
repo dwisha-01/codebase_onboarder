@@ -11,6 +11,8 @@ const API_PORT = 3199;
 const WEB_PORT = 4199;
 const dataDir = path.join(os.tmpdir(), `onboarder-e2e-${process.pid}`);
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+/** Session of the account created by e2e/auth.setup.ts (git-ignored; recreated on every run). */
+export const AUTH_FILE = path.join(import.meta.dirname, 'playwright', '.auth', 'user.json');
 
 export default defineConfig({
   testDir: 'e2e',
@@ -24,8 +26,18 @@ export default defineConfig({
     ...(executablePath ? { launchOptions: { executablePath } } : {}),
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'phone', use: { ...devices['Pixel 7'] } },
+    // Creates an account through the real sign-up page once; the other projects reuse its session.
+    { name: 'setup', testMatch: /auth\.setup\.ts/, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'desktop',
+      use: { ...devices['Desktop Chrome'], storageState: AUTH_FILE },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'phone',
+      use: { ...devices['Pixel 7'], storageState: AUTH_FILE },
+      dependencies: ['setup'],
+    },
   ],
   webServer: [
     {

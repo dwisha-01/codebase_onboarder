@@ -43,6 +43,18 @@ async function scan(page: Page) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
+  test.describe(`accessibility of the login pages (${theme})`, () => {
+    test.use({ colorScheme: theme, storageState: { cookies: [], origins: [] } });
+    for (const path of ['/login', '/signup']) {
+      test(path, async ({ page }) => {
+        await page.addInitScript((t) => localStorage.setItem('onboarder-theme', t), theme);
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        expect(await scan(page)).toEqual([]);
+      });
+    }
+  });
+
   test.describe(`accessibility (${theme})`, () => {
     test.use({ colorScheme: theme });
     for (const screen of screens) {
