@@ -18,6 +18,13 @@ import {
   ModulesResponseSchema,
   ReportResponseSchema,
 } from './schemas/diagrams.js';
+import {
+  AuthUserResponseSchema,
+  LoginRequestSchema,
+  LogoutResponseSchema,
+  MeResponseSchema,
+  SignupRequestSchema,
+} from './schemas/auth.js';
 import { HealthResponseSchema } from './schemas/health.js';
 import { SetupGuideResponseSchema } from './schemas/setup.js';
 import {
@@ -76,6 +83,29 @@ export const apiContract = {
     method: 'GET',
     path: '/healthz',
     response: HealthResponseSchema,
+  }),
+  me: defineEndpoint({
+    method: 'GET',
+    path: '/api/auth/me',
+    response: MeResponseSchema,
+  }),
+  signup: defineEndpoint({
+    method: 'POST',
+    path: '/api/auth/signup',
+    body: SignupRequestSchema,
+    response: AuthUserResponseSchema,
+    successStatus: 201,
+  }),
+  login: defineEndpoint({
+    method: 'POST',
+    path: '/api/auth/login',
+    body: LoginRequestSchema,
+    response: AuthUserResponseSchema,
+  }),
+  logout: defineEndpoint({
+    method: 'POST',
+    path: '/api/auth/logout',
+    response: LogoutResponseSchema,
   }),
   analyzeRepository: defineEndpoint({
     method: 'POST',

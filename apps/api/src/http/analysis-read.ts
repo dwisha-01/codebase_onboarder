@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { apiContract } from '@onboarder/shared';
 import type { AnalysisReadService } from '../analyses/read-service.js';
+import { currentUser } from './auth.js';
 import { registerRoute } from './route.js';
 
 /** Read-only dashboard endpoints. All results were computed and stored when the analysis job finished. */
 export function analysisReadRouter(read: AnalysisReadService): Router {
   const router = Router();
-  registerRoute(router, apiContract.recentAnalyses, ({ query }) => ({
-    analyses: read.recent(query.limit),
+  registerRoute(router, apiContract.recentAnalyses, ({ query, res }) => ({
+    analyses: read.recent(query.limit, currentUser(res)?.id),
   }));
   registerRoute(router, apiContract.overview, ({ params, query }) =>
     read.overview(params.id, query.scope),

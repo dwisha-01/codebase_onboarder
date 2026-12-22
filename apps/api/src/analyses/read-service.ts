@@ -120,13 +120,26 @@ export class AnalysisReadService {
     return row;
   }
 
-  recent(limit: number): AnalysisSummary[] {
-    const rows = this.db
-      .prepare(
-        `SELECT a.id, a.repo_url, a.owner, a.name, a.requested_ref, a.resolved_ref, a.commit_sha, a.created_at, j.stage
-           FROM analyses a JOIN jobs j ON j.analysis_id = a.id ORDER BY a.created_at DESC, a.id LIMIT ?`,
-      )
-      .all(limit) as AnalysisRow[];
+  /** Newest analyses; with a user, only theirs, ordered by when they last submitted each. */
+  recent(limit: number, userId?: string): AnalysisSummary[] {
+    const columns =
+      'a.id, a.repo_url, a.owner, a.name, a.requested_ref, a.resolved_ref, a.commit_sha, a.created_at, j.stage';
+    const rows = (
+      userId === undefined
+        ? this.db
+            .prepare(
+              `SELECT ${columns} FROM analyses a JOIN jobs j ON j.analysis_id = a.id
+                ORDER BY a.created_at DESC, a.id LIMIT ?`,
+            )
+            .all(limit)
+        : this.db
+            .prepare(
+              `SELECT ${columns} FROM user_analyses ua
+                 JOIN analyses a ON a.id = ua.analysis_id JOIN jobs j ON j.analysis_id = a.id
+                WHERE ua.user_id = ? ORDER BY ua.created_at DESC, a.id LIMIT ?`,
+            )
+            .all(userId, limit)
+    ) as AnalysisRow[];
     return rows.map(toSummary);
   }
 

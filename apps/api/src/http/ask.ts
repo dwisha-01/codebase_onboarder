@@ -4,6 +4,7 @@ import { ZodError } from 'zod';
 import type { AskService } from '../ask/ask-service.js';
 import type { Logger } from '../logger.js';
 import { GenerationCancelledError } from '../providers/generation.js';
+import { currentUser } from './auth.js';
 import { HttpError } from './errors.js';
 import { rateLimit } from './rate-limit.js';
 import { registerRoute } from './route.js';
@@ -27,11 +28,15 @@ export function askRouter(
   router.post(streamContract.askStream.path, limiter);
 
   registerRoute(router, apiContract.ask, ({ params, body, res }) =>
-    ask.ask(params.id, body, { signal: disconnectSignal(res) }),
+    ask.ask(params.id, body, { signal: disconnectSignal(res), userId: currentUser(res)?.id }),
   );
 
-  registerRoute(router, apiContract.conversation, ({ params }) => {
-    const conversation = ask.conversations.get(params.id, params.conversationId);
+  registerRoute(router, apiContract.conversation, ({ params, res }) => {
+    const conversation = ask.conversations.get(
+      params.id,
+      params.conversationId,
+      currentUser(res)?.id,
+    );
     if (!conversation) {
       throw new HttpError(
         404,
@@ -52,7 +57,8 @@ export function askRouter(
   router.post(streamContract.askStream.path, async (req, res) => {
     const params = streamContract.askStream.params.parse(req.params);
     const body = streamContract.askStream.body.parse(req.body);
-    ask.preflight(params.id, body);
+    const userId = currentUser(res)?.id;
+    ask.preflight(params.id, body, userId);
 
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -73,7 +79,7 @@ export function askRouter(
       if (!res.writableEnded) res.write(': keep-alive\n\n');
     }, 15_000);
     try {
-      await ask.ask(params.id, body, { signal, emit: send });
+      await ask.ask(params.id, body, { signal, emit: send, userId });
     } catch (error) {
       if (!(error instanceof GenerationCancelledError) || !signal.aborted) {
         const known = error instanceof HttpError;

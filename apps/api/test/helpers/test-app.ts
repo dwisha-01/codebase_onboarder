@@ -20,6 +20,7 @@ export interface TestContextOptions {
   embeddingStatus?: PipelineDeps['embeddingStatus'];
   generation?: GenerationProvider;
   generationStatus?: () => ModelStatus;
+  authFetch?: typeof fetch;
 }
 
 /** A fully wired app on a temp DATA_DIR and an in-memory database, with fake model providers. */
@@ -30,6 +31,8 @@ export function createTestContext(options: TestContextOptions = {}) {
     EMBEDDING_PROVIDER: 'fake',
     GENERATION_PROVIDER: 'fake',
     DATA_DIR: dataDir,
+    // Most tests exercise one user's view; auth tests turn this on explicitly.
+    AUTH_REQUIRED: 'false',
     ...options.env,
   });
   const db = openDatabase(':memory:');
@@ -61,6 +64,7 @@ export function createTestContext(options: TestContextOptions = {}) {
     generation: options.generation ?? new FakeGenerationProvider(),
     generationStatus: options.generationStatus,
     now: () => 6_000,
+    authFetch: options.authFetch,
   });
 
   /** Entries left in the temp-clone folder (should always be empty between jobs). */

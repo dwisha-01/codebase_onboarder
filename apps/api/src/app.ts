@@ -12,6 +12,8 @@ import type { GenerationProvider } from './providers/generation.js';
 import { createGenerationProvider, currentModelStatus } from './providers/index.js';
 import type { ModelStatus } from '@onboarder/shared';
 import type { Logger } from './logger.js';
+import { AuthStore } from './auth/store.js';
+import { analysisAccess, authRouter, requireLogin, sessionUser } from './http/auth.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { healthRouter, type HealthDeps } from './http/health.js';
 import { repositoriesRouter } from './http/repositories.js';
@@ -23,6 +25,8 @@ export interface AppDeps extends HealthDeps {
   /** Defaults to the configured provider; tests inject a fake. */
   generation?: GenerationProvider;
   generationStatus?: () => ModelStatus;
+  /** fetch used for GitHub sign-in; tests inject a fake. */
+  authFetch?: typeof fetch;
 }
 
 /** Builds the Express app from explicit dependencies so tests can inject fakes. */
@@ -46,10 +50,21 @@ export function createApp(deps: AppDeps): Express {
   );
   app.use(express.json({ limit: deps.config.server.bodyLimitBytes }));
 
+  // Accounts: who is signed in, login required for /api, and each analysis only for its users.
+  const auth = new AuthStore(deps.db);
+  auth.deleteExpiredSessions();
+  app.use(sessionUser(auth));
+  app.use(
+    authRouter({ config: deps.config, store: auth, logger: deps.logger, fetch: deps.authFetch }),
+  );
+  app.use(requireLogin(deps.config));
+  app.use('/api/repositories/:id', analysisAccess(deps.config, auth));
+
   app.use(healthRouter(deps));
   app.use(
     repositoriesRouter(deps.analyses, {
       analyzePerHour: deps.config.limits.rateLimitAnalyzePerHour,
+      auth,
     }),
   );
   const read = new AnalysisReadService(deps.db, deps.config);

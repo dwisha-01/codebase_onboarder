@@ -55,6 +55,8 @@ export interface AskServiceDeps {
 
 export interface AskOptions {
   signal?: AbortSignal;
+  /** Signed-in user: conversations are created for, and only readable by, this user. */
+  userId?: string;
   emit?: (event: AskEvent) => void;
 }
 
@@ -78,11 +80,11 @@ export class AskService {
   }
 
   /** Checks everything that can fail before streaming starts, so errors get a normal HTTP status. */
-  preflight(analysisId: string, request: AskRequest): HistoryTurn[] {
+  preflight(analysisId: string, request: AskRequest, userId?: string): HistoryTurn[] {
     requireAskIndex(this.deps.analyses, analysisId);
     this.conversations.purgeExpired();
     if (!request.conversationId) return [];
-    const conversation = this.conversations.get(analysisId, request.conversationId);
+    const conversation = this.conversations.get(analysisId, request.conversationId, userId);
     if (!conversation) {
       throw new HttpError(
         404,
@@ -98,7 +100,7 @@ export class AskService {
     request: AskRequest,
     options: AskOptions = {},
   ): Promise<AskResponse> {
-    const history = this.preflight(analysisId, request);
+    const history = this.preflight(analysisId, request, options.userId);
     const emit = options.emit ?? (() => {});
     const { db, config } = this.deps;
     const question = request.question;
@@ -145,7 +147,8 @@ export class AskService {
     );
     gathered.steps.forEach(step);
 
-    const conversationId = request.conversationId ?? this.conversations.create(analysisId);
+    const conversationId =
+      request.conversationId ?? this.conversations.create(analysisId, options.userId);
     const base = { conversationId, question, intent, note: ASK_NOTE };
     const generationModel = this.deps.generation.id;
 

@@ -332,4 +332,41 @@ export const migrations: Migration[] = [
       ALTER TABLE ask_index ADD COLUMN keyword_only INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    version: 8,
+    name: 'accounts',
+    sql: `
+      -- email/password_hash are null for GitHub-only accounts; github_id is null for email ones.
+      CREATE TABLE users (
+        id            TEXT PRIMARY KEY,
+        name          TEXT NOT NULL,
+        email         TEXT UNIQUE,
+        password_hash TEXT,
+        github_id     TEXT UNIQUE,
+        github_login  TEXT,
+        created_at    TEXT NOT NULL
+      );
+
+      -- Only a SHA-256 of the session token is stored; the token itself lives in the cookie.
+      CREATE TABLE sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      );
+      CREATE INDEX sessions_user ON sessions (user_id);
+      CREATE INDEX sessions_expiry ON sessions (expires_at);
+
+      -- Which analyses each user started (or got from the cache of an identical commit).
+      CREATE TABLE user_analyses (
+        user_id     TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        analysis_id TEXT NOT NULL REFERENCES analyses (id) ON DELETE CASCADE,
+        created_at  TEXT NOT NULL,
+        PRIMARY KEY (user_id, analysis_id)
+      );
+      CREATE INDEX user_analyses_recent ON user_analyses (user_id, created_at);
+
+      ALTER TABLE conversations ADD COLUMN user_id TEXT;
+    `,
+  },
 ];

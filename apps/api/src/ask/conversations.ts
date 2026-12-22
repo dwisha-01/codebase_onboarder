@@ -31,14 +31,19 @@ export class ConversationStore {
       .run(this.now().toISOString()).changes;
   }
 
-  /** A live conversation of this analysis, or null if unknown, expired or from another analysis. */
-  get(analysisId: string, id: string): Conversation | null {
+  /**
+   * A live conversation of this analysis, or null if unknown, expired, from another analysis, or
+   * (when a user is given) owned by someone else.
+   */
+  get(analysisId: string, id: string, userId?: string): Conversation | null {
     const row = this.db
-      .prepare('SELECT id, analysis_id, expires_at FROM conversations WHERE id = ?')
-      .get(id) as { id: string; analysis_id: string; expires_at: string } | undefined;
+      .prepare('SELECT id, analysis_id, expires_at, user_id FROM conversations WHERE id = ?')
+      .get(id) as
+      { id: string; analysis_id: string; expires_at: string; user_id: string | null } | undefined;
     if (!row || row.analysis_id !== analysisId || row.expires_at <= this.now().toISOString()) {
       return null;
     }
+    if (userId !== undefined && row.user_id !== userId) return null;
     const turns = (
       this.db
         .prepare(
@@ -49,14 +54,14 @@ export class ConversationStore {
     return { id: row.id, analysisId: row.analysis_id, expiresAt: row.expires_at, turns };
   }
 
-  create(analysisId: string): string {
+  create(analysisId: string, userId?: string): string {
     const id = randomUUID();
     const ts = this.now().toISOString();
     this.db
       .prepare(
-        'INSERT INTO conversations (id, analysis_id, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO conversations (id, analysis_id, created_at, updated_at, expires_at, user_id) VALUES (?, ?, ?, ?, ?, ?)',
       )
-      .run(id, analysisId, ts, ts, this.expiry());
+      .run(id, analysisId, ts, ts, this.expiry(), userId ?? null);
     return id;
   }
 

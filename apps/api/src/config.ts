@@ -33,6 +33,15 @@ const EnvSchema = z.object({
     .min(16, 'API_KEY must be at least 16 characters (use a long random value).')
     .optional(),
 
+  /** Accounts and login. Set to false for a personal, single-user setup without login. */
+  AUTH_REQUIRED: booleanString.default(true),
+  SESSION_TTL_DAYS: positiveInt(30),
+  /** "Sign in with GitHub" is offered only when both are set (a GitHub OAuth app). */
+  GITHUB_CLIENT_ID: z.string().min(1).optional(),
+  GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Where the web app is opened; GitHub sends people back to <this>/api/auth/github/callback. */
+  PUBLIC_WEB_URL: z.url().default('http://localhost:5173'),
+
   EMBEDDING_PROVIDER: z.enum(['transformers', 'fake']).default('transformers'),
   EMBEDDING_MODEL_ID: z.string().min(1).default('jinaai/jina-embeddings-v2-base-code'),
   EMBEDDING_DTYPE: z.string().min(1).default('q8'),
@@ -94,6 +103,13 @@ export interface Config {
     apiKey: string | null;
     /** Express "trust proxy" setting, so rate limits see real client IPs behind a proxy. */
     trustProxy: string | number | boolean;
+  };
+  auth: {
+    required: boolean;
+    sessionTtlDays: number;
+    /** Null when GitHub sign-in is not configured. */
+    github: { clientId: string; clientSecret: string } | null;
+    publicWebUrl: string;
   };
   logLevel: z.infer<typeof EnvSchema>['LOG_LEVEL'];
   demoMode: boolean;
@@ -203,6 +219,11 @@ export function loadConfig(
       ? absolute('DEMO_REPO_DIR', e.DEMO_REPO_DIR)
       : p.join(repoRoot, 'demo', 'sample-repo');
 
+  if (!!e.GITHUB_CLIENT_ID !== !!e.GITHUB_CLIENT_SECRET)
+    issues.push(
+      'Set both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET for GitHub sign-in, or neither.',
+    );
+
   if (issues.length > 0) throw new ConfigError(issues);
 
   return {
@@ -224,6 +245,15 @@ export function loadConfig(
             : /^\d+$/.test(e.TRUST_PROXY)
               ? Number(e.TRUST_PROXY)
               : e.TRUST_PROXY,
+    },
+    auth: {
+      required: e.AUTH_REQUIRED,
+      sessionTtlDays: e.SESSION_TTL_DAYS,
+      github:
+        e.GITHUB_CLIENT_ID && e.GITHUB_CLIENT_SECRET
+          ? { clientId: e.GITHUB_CLIENT_ID, clientSecret: e.GITHUB_CLIENT_SECRET }
+          : null,
+      publicWebUrl: e.PUBLIC_WEB_URL.replace(/\/+$/, ''),
     },
     logLevel: e.LOG_LEVEL,
     demoMode: e.DEMO_MODE,
