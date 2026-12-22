@@ -5,6 +5,9 @@ import {
   type GraphResponse,
   type ImpactResponse,
   type ModulesResponse,
+  STATIC_REFERENCES_NOTE,
+  type SymbolDependent,
+  type SymbolImpactResponse,
 } from '@onboarder/shared';
 import {
   autoLayout,
@@ -15,6 +18,7 @@ import {
   type DiagramEdge,
   type DiagramNode,
   type NodeTone,
+  type UnplacedNode,
 } from './diagram';
 import { formatNumber, plural } from './format';
 
@@ -418,6 +422,109 @@ export function buildClusterDiagram(
     note: STATIC_RELATIONSHIPS_NOTE,
     direction: 'LR',
     nodes: autoLayout(nodes, edges),
+    edges,
+  };
+}
+
+export interface SymbolImpactLayer {
+  distance: number;
+  dependents: SymbolDependent[];
+}
+
+/** Dependents grouped by distance (1 = uses the symbol directly). */
+export function symbolImpactLayers(
+  impact: Pick<SymbolImpactResponse, 'dependents'>,
+): SymbolImpactLayer[] {
+  const layers = new Map<number, SymbolDependent[]>();
+  for (const d of impact.dependents) {
+    const list = layers.get(d.distance) ?? [];
+    list.push(d);
+    layers.set(d.distance, list);
+  }
+  return [...layers.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([distance, dependents]) => ({ distance, dependents }));
+}
+
+/** "foo", "UserService.find", or "top level" for a use outside any symbol. */
+export function symbolLabel(symbol: string | null): string {
+  return symbol ?? 'top level';
+}
+
+/**
+ * The selected symbol as the anchor column; its dependents to the left by distance (arrows point
+ * to what they use) and the files that re-export it to the right. A use between two dependents at
+ * the same distance is a cross edge; a use pointing to a farther layer closes a cycle.
+ */
+export function buildSymbolImpactDiagram(impact: SymbolImpactResponse, title: string): Diagram {
+  const maxDistance = Math.max(0, ...impact.dependents.map((d) => d.distance));
+  const targetId = `${impact.target.path}#${impact.target.symbol}`;
+  const endpointPaths = new Set(
+    (impact.safety?.endpoints ?? []).filter((e) => !e.direct).map((e) => e.path),
+  );
+  const distanceOf = new Map<string, number>([[targetId, 0]]);
+  for (const d of impact.dependents) distanceOf.set(d.id, d.distance);
+
+  const nodes: (UnplacedNode & { layer: number })[] = [
+    {
+      id: targetId,
+      label: impact.target.symbol,
+      sublabel: impact.target.path,
+      tone: 'target',
+      layer: maxDistance,
+      badges: (impact.safety?.endpoints ?? []).some((e) => e.direct) ? ['endpoint handler'] : [],
+      data: { path: impact.target.path, line: impact.target.startLine },
+    },
+    ...impact.dependents.map((d) => ({
+      id: d.id,
+      label: symbolLabel(d.symbol),
+      sublabel: d.path,
+      tone: (d.isEntryFile ? 'entry' : 'default') as NodeTone,
+      layer: maxDistance - d.distance,
+      badges: [
+        ...(d.role === 'test' ? ['test'] : []),
+        ...(d.isEntryFile ? ['entry file'] : []),
+        ...(endpointPaths.has(d.path) ? ['routes'] : []),
+      ],
+      data: { path: d.path, line: d.via.line },
+    })),
+    ...impact.reexportedBy.map((r) => ({
+      id: `reexport:${r.path}`,
+      label: baseName(r.path),
+      sublabel: dirName(r.path),
+      tone: 'related' as NodeTone,
+      layer: maxDistance + 1,
+      badges: ['re-exports'],
+      data: { path: r.path, line: r.line },
+    })),
+  ];
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges: DiagramEdge[] = [];
+  for (const e of impact.edges) {
+    if (!ids.has(e.source) || !ids.has(e.target)) continue;
+    // Uses point to closer layers; same layer = between two dependents; farther = closes a cycle.
+    const from = distanceOf.get(e.source) ?? 0;
+    const to = distanceOf.get(e.target) ?? 0;
+    edges.push({
+      id: `${e.source}->${e.target}`,
+      source: e.source,
+      target: e.target,
+      tone: from > to ? 'default' : from === to ? 'cross' : 'back',
+      data: { line: e.line },
+    });
+  }
+  for (const r of impact.reexportedBy)
+    edges.push({
+      id: `reexport:${r.path}->${targetId}`,
+      source: `reexport:${r.path}`,
+      target: targetId,
+      tone: 'typeOnly',
+    });
+  return {
+    title,
+    note: STATIC_REFERENCES_NOTE,
+    direction: 'LR',
+    nodes: layoutInLayers(nodes, edges),
     edges,
   };
 }

@@ -549,7 +549,7 @@ export const EXPORT_FORMAT = 'codebase-onboarder/diagram';
 export interface DiagramExport {
   format: typeof EXPORT_FORMAT;
   version: 1;
-  diagram: 'dependency-graph' | 'execution-flow' | 'module-map' | 'impact';
+  diagram: 'dependency-graph' | 'execution-flow' | 'module-map' | 'impact' | 'symbol-impact';
   analysisId: string;
   repository: string | null;
   exportedAt: string;

@@ -1,25 +1,175 @@
 import { ArrowRight } from 'lucide-react';
 import { useMemo } from 'react';
-import { useLocation, useSearch } from 'wouter';
+import { STATIC_REFERENCES_NOTE } from '@onboarder/shared';
+import { Link, useLocation, useSearch } from 'wouter';
 import { DiagramCanvas, DiagramExportBar, DiagramLegend } from '@/components/diagram-canvas';
 import { FileLink } from '@/components/file-link';
 import { FilePicker } from '@/components/file-picker';
 import { StaticNote } from '@/components/static-note';
+import { DepthSelect, SymbolImpactDetails } from '@/components/symbol-impact';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/states';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
-import { buildImpactDiagram, impactLayers } from '@/lib/diagram-views';
+import { parseDepth, symbolImpactHref } from '@/lib/deep-link';
+import { buildImpactDiagram, buildSymbolImpactDiagram, impactLayers } from '@/lib/diagram-views';
 import { formatNumber } from '@/lib/format';
-import { useFiles, useImpact, useRepoName } from '@/lib/queries';
+import { useFiles, useImpact, useRepoName, useSymbolImpact } from '@/lib/queries';
 
 export const IMPACT_NOTE =
   'A static import relationship does not prove that a change will break the importing file: it depends on what changed and how it is used.';
+
+function SymbolImpactGraph({
+  id,
+  path,
+  symbol,
+  depth,
+}: {
+  id: string;
+  path: string;
+  symbol: string;
+  depth: number;
+}) {
+  const [, navigate] = useLocation();
+  const repo = useRepoName(id);
+  const impact = useSymbolImpact(id, path, symbol, depth);
+  const title = `${repo ?? 'Repository'}: impact of changing ${symbol} (${path})`;
+  const diagram = useMemo(
+    () =>
+      impact.data && impact.data.support === 'symbol'
+        ? buildSymbolImpactDiagram(impact.data, title)
+        : null,
+    [impact.data, title],
+  );
+  const data = impact.data;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <StaticNote text={STATIC_REFERENCES_NOTE} />
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted-foreground text-xs">Symbol you plan to change</span>
+          <span className="flex flex-wrap items-center gap-2 text-sm">
+            <code className="font-mono font-medium">{symbol}</code>
+            <FileLink
+              analysisId={id}
+              path={path}
+              line={data ? { start: data.target.startLine, end: data.target.endLine } : null}
+            />
+          </span>
+        </div>
+        <DepthSelect
+          id="symbol-impact-depth"
+          value={depth}
+          onChange={(d) => navigate(symbolImpactHref(id, path, symbol, d), { replace: true })}
+        />
+        <Link
+          href={`/analysis/${encodeURIComponent(id)}/impact?path=${path.split('/').map(encodeURIComponent).join('/')}&depth=${depth}`}
+          className="text-xs text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+        >
+          File-level impact of this file
+        </Link>
+      </div>
+
+      {impact.isPending && <LoadingBlock rows={6} label="Finding references" />}
+      {impact.isError && <ErrorState error={impact.error} onRetry={() => void impact.refetch()} />}
+      {data && data.support === 'file_only' && <SymbolImpactDetails id={id} impact={data} />}
+      {data && diagram && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm" aria-live="polite">
+              <span className="font-semibold">{formatNumber(data.dependents.length)}</span>{' '}
+              dependent{data.dependents.length === 1 ? '' : 's'} within {data.maxDepth} step
+              {data.maxDepth > 1 ? 's' : ''}
+              {data.moreBeyondMaxDepth ? '; more are further away (increase the distance)' : ''}.
+            </p>
+            <DiagramExportBar
+              diagram={diagram}
+              repository={repo}
+              name={`symbol-impact-${symbol}`}
+              data={{
+                diagram: 'symbol-impact',
+                analysisId: id,
+                repository: repo,
+                note: data.note,
+                settings: {
+                  path: data.target.path,
+                  symbol: data.target.symbol,
+                  maxDepth: data.maxDepth,
+                  moreBeyondMaxDepth: data.moreBeyondMaxDepth,
+                  truncated: data.truncated,
+                },
+                nodes: [
+                  { ...data.target, distance: 0 },
+                  ...data.dependents,
+                  ...data.reexportedBy.map((r) => ({ ...r, reexports: true })),
+                ],
+                edges: data.edges,
+              }}
+            />
+          </div>
+          {data.dependents.length === 0 && data.reexportedBy.length === 0 ? (
+            <EmptyState title="Nothing depends on this symbol">
+              No detected static references within {data.maxDepth} step
+              {data.maxDepth > 1 ? 's' : ''}.
+            </EmptyState>
+          ) : (
+            <>
+              <DiagramCanvas
+                diagram={diagram}
+                ariaLabel={`Symbols that use ${data.target.symbol}, by distance`}
+              />
+              <DiagramLegend
+                items={[
+                  { tone: 'target', label: 'Symbol you change' },
+                  {
+                    tone: 'default',
+                    label:
+                      'Dependent symbol (each column to the left is one step further; arrows point to what it uses)',
+                  },
+                  { tone: 'entry', label: 'In an entry file' },
+                  { tone: 'related', label: 'Re-exports it (right)' },
+                  { tone: 'crossEdge', label: 'Use between dependents at the same distance' },
+                  { tone: 'cycleEdge', label: 'Use that closes a cycle' },
+                ]}
+              />
+            </>
+          )}
+          <SymbolImpactDetails id={id} impact={data} />
+        </>
+      )}
+    </div>
+  );
+}
 
 export function ImpactTab({ id }: { id: string }) {
   const search = useSearch();
   const [, navigate] = useLocation();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const path = params.get('path');
+  const symbol = params.get('symbol');
+  if (path && symbol)
+    return (
+      <SymbolImpactGraph
+        id={id}
+        path={path}
+        symbol={symbol}
+        depth={parseDepth(params.get('depth'))}
+      />
+    );
+  return <FileImpact id={id} path={path} params={params} navigate={navigate} />;
+}
+
+function FileImpact({
+  id,
+  path,
+  params,
+  navigate,
+}: {
+  id: string;
+  path: string | null;
+  params: URLSearchParams;
+  navigate: (to: string, options?: { replace?: boolean }) => void;
+}) {
   const depth = Math.min(10, Math.max(1, Number(params.get('depth')) || 3));
   const files = useFiles(id);
   const repo = useRepoName(id);

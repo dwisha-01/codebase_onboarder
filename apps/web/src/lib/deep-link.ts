@@ -44,3 +44,31 @@ export function fileHref(
     href += `&line=${line.start === line.end ? line.start : `${line.start}-${line.end}`}`;
   return href;
 }
+
+/** The Files tab with one symbol selected: its lines highlighted and its impact panel open. */
+export function symbolHref(
+  analysisId: string,
+  path: string,
+  symbol: string,
+  range?: LineRange | null,
+  depth?: number,
+): string {
+  return `${fileHref(analysisId, path, range)}&symbol=${encodeURIComponent(symbol)}${depth && depth !== 3 ? `&depth=${depth}` : ''}`;
+}
+
+/** The Impact tab's symbol graph for one symbol. */
+export function symbolImpactHref(
+  analysisId: string,
+  path: string,
+  symbol: string,
+  depth = 3,
+): string {
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+  return `/analysis/${encodeURIComponent(analysisId)}/impact?path=${encodedPath}&symbol=${encodeURIComponent(symbol)}&depth=${depth}`;
+}
+
+/** Depth from a query string: 1..10, default 3. */
+export function parseDepth(value: string | null): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 ? Math.min(10, n) : 3;
+}

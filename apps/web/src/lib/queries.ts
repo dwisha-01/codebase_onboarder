@@ -26,6 +26,8 @@ export const queryKeys = {
     ['analysis', id, 'flow', entry, depth] as const,
   modules: (id: string, level: number, role: string) =>
     ['analysis', id, 'modules', level, role] as const,
+  symbolImpact: (id: string, path: string, symbol: string, depth: number) =>
+    ['analysis', id, 'symbol-impact', path, symbol, depth] as const,
   impact: (id: string, path: string, depth: number) =>
     ['analysis', id, 'impact', path, depth] as const,
   fileSymbols: (id: string, path: string) => ['analysis', id, 'symbols', path] as const,
@@ -232,6 +234,26 @@ export function useModules(id: string, level: number, role: FileRole | 'all') {
         query: { level, maxImportsPerEdge: 100, ...(role === 'all' ? {} : { role }) },
         signal,
       }),
+    placeholderData: keepPreviousData,
+    ...stable,
+  });
+}
+
+export function useSymbolImpact(
+  id: string,
+  path: string | null,
+  symbol: string | null,
+  depth: number,
+) {
+  return useQuery({
+    queryKey: queryKeys.symbolImpact(id, path ?? '', symbol ?? '', depth),
+    queryFn: ({ signal }) =>
+      api.symbolImpact({
+        params: { id },
+        query: { path: path!, symbol: symbol!, maxDepth: depth },
+        signal,
+      }),
+    enabled: !!path && !!symbol,
     placeholderData: keepPreviousData,
     ...stable,
   });

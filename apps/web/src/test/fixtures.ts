@@ -1,4 +1,6 @@
 import {
+  STATIC_REFERENCES_NOTE,
+  SYMBOL_IMPACT_BLIND_SPOTS,
   STATIC_RELATIONSHIPS_NOTE,
   EXECUTION_FLOW_NOTE,
   type ArchitectureResponse,
@@ -7,6 +9,7 @@ import {
   type GraphResponse,
   type ImpactResponse,
   type ModulesResponse,
+  type SymbolImpactResponse,
 } from '@onboarder/shared';
 
 export const ANALYSIS_ID = '0b5d3c58-0000-4000-8000-0000000000a1';
@@ -271,6 +274,114 @@ export const FILES: FilesResponse = {
     parseStatus: 'parsed',
   })),
   omitted: [],
+};
+
+/** bottom() in src/bottom.ts: used by left and right (direct), and through left by top. */
+export const SYMBOL_IMPACT: SymbolImpactResponse = {
+  note: STATIC_REFERENCES_NOTE,
+  support: 'symbol',
+  unsupportedReason: null,
+  target: {
+    path: 'src/bottom.ts',
+    symbol: 'bottom',
+    kind: 'function',
+    startLine: 2,
+    endLine: 4,
+    exported: true,
+    language: 'TypeScript',
+    parser: 'typescript',
+  },
+  maxDepth: 3,
+  references: [
+    {
+      path: 'src/left.ts',
+      line: 3,
+      localName: 'bottom',
+      member: null,
+      enclosingSymbol: 'left',
+      sameFile: false,
+      role: 'app',
+    },
+    {
+      path: 'src/right.ts',
+      line: 4,
+      localName: 'down',
+      member: null,
+      enclosingSymbol: 'right',
+      sameFile: false,
+      role: 'app',
+    },
+  ],
+  reexportedBy: [{ path: 'src/index.ts', line: 1 }],
+  dependents: [
+    {
+      id: 'src/left.ts#left',
+      path: 'src/left.ts',
+      symbol: 'left',
+      kind: 'function',
+      distance: 1,
+      via: { line: 3, localName: 'bottom' },
+      chain: [
+        { path: 'src/left.ts', symbol: 'left' },
+        { path: 'src/bottom.ts', symbol: 'bottom' },
+      ],
+      role: 'app',
+      isEntryFile: false,
+      topLevel: false,
+    },
+    {
+      id: 'src/right.ts#right',
+      path: 'src/right.ts',
+      symbol: 'right',
+      kind: 'function',
+      distance: 1,
+      via: { line: 4, localName: 'down' },
+      chain: [
+        { path: 'src/right.ts', symbol: 'right' },
+        { path: 'src/bottom.ts', symbol: 'bottom' },
+      ],
+      role: 'app',
+      isEntryFile: false,
+      topLevel: false,
+    },
+    {
+      id: 'src/top.ts#top',
+      path: 'src/top.ts',
+      symbol: 'top',
+      kind: 'function',
+      distance: 2,
+      via: { line: 4, localName: 'left' },
+      chain: [
+        { path: 'src/top.ts', symbol: 'top' },
+        { path: 'src/left.ts', symbol: 'left' },
+        { path: 'src/bottom.ts', symbol: 'bottom' },
+      ],
+      role: 'app',
+      isEntryFile: false,
+      topLevel: false,
+    },
+  ],
+  edges: [
+    { source: 'src/left.ts#left', target: 'src/bottom.ts#bottom', line: 3 },
+    { source: 'src/right.ts#right', target: 'src/bottom.ts#bottom', line: 4 },
+    { source: 'src/top.ts#top', target: 'src/left.ts#left', line: 4 },
+    { source: 'src/bottom.ts#bottom', target: 'src/top.ts#top', line: 3 },
+  ],
+  moreBeyondMaxDepth: false,
+  truncated: false,
+  safety: {
+    level: 'medium',
+    dependentFiles: 3,
+    directDependents: 2,
+    transitiveDependents: 1,
+    testFiles: [],
+    isEntryFile: false,
+    entryReasons: [],
+    endpoints: [],
+    summary:
+      '3 other files depend on it (2 direct uses). No test references it: consider adding one before changing it.',
+  },
+  blindSpots: [...SYMBOL_IMPACT_BLIND_SPOTS],
 };
 
 /** A fetch stub answering API paths from a table; anything else is a 404 API error. */

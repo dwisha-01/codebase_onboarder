@@ -14,7 +14,8 @@ import { ErrorState, EmptyState, LoadingBlock } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { fileHref, parseFileDeepLink, type LineRange } from '@/lib/deep-link';
+import { FileSymbolBar, SymbolImpactPanel } from '@/components/symbol-impact';
+import { fileHref, parseDepth, parseFileDeepLink, type LineRange } from '@/lib/deep-link';
 import { formatBytes, formatNumber, omissionText } from '@/lib/format';
 import { highlightLines } from '@/lib/highlight';
 import { useFileContent, useFiles } from '@/lib/queries';
@@ -320,12 +321,16 @@ function FileViewer({
   range,
   entry,
   omittedReason,
+  symbol,
+  depth,
 }: {
   id: string;
   path: string;
   range: LineRange | null;
   entry: FileEntry | undefined;
   omittedReason: string | null;
+  symbol: string | null;
+  depth: number;
 }) {
   const content = useFileContent(id, omittedReason ? null : path);
 
@@ -370,6 +375,18 @@ function FileViewer({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {header}
+      {entry.kind === 'source' && (
+        <FileSymbolBar id={id} path={path} selected={symbol} depth={depth} />
+      )}
+      {symbol && (
+        <SymbolImpactPanel
+          key={`${path}#${symbol}`}
+          id={id}
+          path={path}
+          symbol={symbol}
+          depth={depth}
+        />
+      )}
       {content.isPending && <LoadingBlock rows={12} label="Loading file" />}
       {content.isError && (
         <ErrorState error={content.error} onRetry={() => void content.refetch()} />
@@ -417,6 +434,14 @@ export function FilesTab({ id }: { id: string }) {
   const files = useFiles(id);
   const search = useSearch();
   const link = useMemo(() => parseFileDeepLink(search), [search]);
+  const { symbol, depth } = useMemo(() => {
+    const params = new URLSearchParams(search);
+    const raw = params.get('symbol');
+    return {
+      symbol: raw && raw.length <= 300 ? raw : null,
+      depth: parseDepth(params.get('depth')),
+    };
+  }, [search]);
   const [, navigate] = useLocation();
   // On phones a deep-linked file comes first; the tree is one tap away.
   const [showTree, setShowTree] = useState(
@@ -480,6 +505,8 @@ export function FilesTab({ id }: { id: string }) {
             range={link.range}
             entry={entries.get(link.path)}
             omittedReason={omitted.get(link.path) ?? null}
+            symbol={symbol}
+            depth={depth}
           />
         ) : (
           <EmptyState title="Pick a file from the tree" />

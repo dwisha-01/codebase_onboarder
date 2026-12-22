@@ -39,6 +39,9 @@ const routes = {
   '/architecture': ARCHITECTURE,
   '/symbols': {
     path: 'src/top.ts',
+    language: 'TypeScript',
+    parser: 'typescript',
+    symbolImpact: true,
     symbols: [
       { name: 'top', kind: 'function', startLine: 3, endLine: 5, exported: true, parent: null },
     ],
