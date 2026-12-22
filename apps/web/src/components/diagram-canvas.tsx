@@ -13,12 +13,13 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Download, FileJson, Image as ImageIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   diagramExport,
   downloadBlob,
   exportFilename,
+  labelZoom,
   layoutKey,
   PALETTES,
   svgToPng,
@@ -27,6 +28,7 @@ import {
   type DiagramExport,
   type DiagramNode,
 } from '@/lib/diagram';
+import { languageColor } from '@/lib/language-colors';
 import { useDiagramTheme } from '@/lib/use-diagram-theme';
 import { cn } from '@/lib/utils';
 
@@ -34,32 +36,35 @@ type FileNodeData = {
   label: string;
   sublabel?: string;
   badges?: string[];
+  language?: string | null;
   tone: DiagramNode['tone'];
   direction: 'LR' | 'TB';
   isGroup: boolean;
+  colors: { fill: string; stroke: string };
 };
 
-const TONE_CLASSES: Record<DiagramNode['tone'], string> = {
-  default: 'border-border bg-card',
-  entry: 'border-emerald-600 bg-emerald-50 dark:border-emerald-400 dark:bg-emerald-950',
-  cycle: 'border-red-600 bg-red-50 dark:border-red-400 dark:bg-red-950',
-  focus: 'border-sky-600 bg-sky-100 ring-2 ring-sky-500/40 dark:border-sky-400 dark:bg-sky-950',
-  related: 'border-sky-400 bg-sky-50 dark:border-sky-500 dark:bg-sky-950/60',
-  dim: 'border-border/60 bg-muted/60 text-muted-foreground opacity-60',
-  group: 'border-dashed border-slate-400 bg-slate-50/80 dark:border-slate-600 dark:bg-slate-900/60',
-  target: 'border-amber-600 bg-amber-50 dark:border-amber-400 dark:bg-amber-950',
-};
+/** Tones that matter even when zoomed far out: their labels always stay visible. */
+const KEY_TONES = new Set<DiagramNode['tone']>(['entry', 'focus', 'target', 'cycle']);
 
 function FileNode({ data, selected }: NodeProps<Node<FileNodeData>>) {
   const horizontal = data.direction === 'LR';
+  const emphasis = data.tone === 'focus' || data.tone === 'target' || selected;
+  // Role markers (entry, cycle n) come first so truncation never hides them; the language is
+  // also shown by the colored edge, so it goes last.
+  const meta = [...(data.badges ?? []), data.sublabel, data.language].filter(Boolean).join(' · ');
   return (
     <div
       className={cn(
-        'h-full w-full rounded-lg border px-2.5 py-1.5 text-left shadow-xs',
-        TONE_CLASSES[data.tone],
-        selected && !data.isGroup && 'ring-ring ring-2',
-        data.isGroup && 'rounded-xl',
+        'diagram-node relative h-full w-full rounded-lg border text-left shadow-sm',
+        data.isGroup && 'rounded-xl border-dashed',
+        selected && !data.isGroup && 'ring-ring ring-2 ring-offset-1 ring-offset-(--background)',
       )}
+      style={{
+        background: data.colors.fill,
+        borderColor: data.colors.stroke,
+        borderWidth: emphasis && !data.isGroup ? 2 : 1,
+      }}
+      data-key={KEY_TONES.has(data.tone) || selected ? 'true' : undefined}
       title={data.sublabel ? `${data.sublabel}/${data.label}` : data.label}
     >
       <Handle
@@ -68,14 +73,32 @@ function FileNode({ data, selected }: NodeProps<Node<FileNodeData>>) {
         className="!opacity-0"
         isConnectable={false}
       />
-      <div className={cn('truncate text-xs font-medium', data.isGroup && 'text-sm font-semibold')}>
-        {data.label}
-      </div>
-      {(data.sublabel || data.badges?.length) && (
-        <div className="text-muted-foreground truncate text-[10px]">
-          {[data.sublabel, ...(data.badges ?? [])].filter(Boolean).join(' · ')}
-        </div>
+      {data.language && !data.isGroup && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-1 left-1 w-1 rounded-full"
+          style={{ background: languageColor(data.language) }}
+        />
       )}
+      <div
+        className={cn(
+          'flex h-full min-w-0 flex-col justify-center px-2.5 py-1',
+          data.language && 'pl-3.5',
+        )}
+      >
+        <div
+          className={cn(
+            'diagram-label truncate text-xs font-medium',
+            data.tone === 'dim' ? 'text-(--diagram-muted)' : 'text-(--diagram-text)',
+            data.isGroup && 'text-sm font-semibold',
+          )}
+        >
+          {data.label}
+        </div>
+        {meta && (
+          <div className="diagram-text truncate text-[10px] text-(--diagram-muted)">{meta}</div>
+        )}
+      </div>
       <Handle
         type="source"
         position={horizontal ? Position.Right : Position.Bottom}
@@ -101,9 +124,6 @@ function FitOnLayoutChange({ layoutKey }: { layoutKey: string }) {
 
 /** Above this many nodes only the visible part of the graph is rendered (keeps panning smooth). */
 const VIRTUALIZE_THRESHOLD = 120;
-/** Below this zoom level node text is hidden. */
-const FAR_ZOOM = 0.35;
-
 export interface DiagramCanvasProps {
   diagram: Diagram;
   ariaLabel: string;
@@ -125,11 +145,21 @@ export function DiagramCanvas({
   const palette = PALETTES[theme];
   const byId = useMemo(() => new Map(diagram.nodes.map((n) => [n.id, n])), [diagram]);
   const wrapper = useRef<HTMLDivElement>(null);
-  // Far zoomed out, node text is unreadable and costly to paint: hide it via a data attribute
-  // (set directly on the element, so zooming does not re-render React).
+  // Zoomed out, labels are counter-scaled so they keep a readable size on screen; secondary
+  // text is hidden. Set directly on the element, so zooming does not re-render React.
   const setZoom = (zoom: number) => {
-    if (wrapper.current) wrapper.current.dataset.zoom = zoom < FAR_ZOOM ? 'far' : 'near';
+    const el = wrapper.current;
+    if (!el) return;
+    const { bucket, scale } = labelZoom(zoom);
+    el.dataset.zoom = bucket;
+    el.style.setProperty('--label-scale', String(scale));
   };
+
+  // React Flow labels its zoom panel without a role, which screen readers ignore (and axe
+  // reports); make it a labelled group.
+  useEffect(() => {
+    wrapper.current?.querySelector('.react-flow__controls')?.setAttribute('role', 'group');
+  });
 
   const nodes = useMemo<Node<FileNodeData>[]>(
     () =>
@@ -151,13 +181,15 @@ export function DiagramCanvas({
             label: n.label,
             sublabel: n.sublabel,
             badges: n.badges,
+            language: n.language,
             tone: n.tone,
             direction: diagram.direction,
             isGroup: n.tone === 'group',
+            colors: palette.tones[n.tone],
           },
         };
       }),
-    [diagram, byId, selectedNodeId],
+    [diagram, byId, selectedNodeId, palette],
   );
 
   const edges = useMemo<Edge[]>(
@@ -190,9 +222,16 @@ export function DiagramCanvas({
     <div
       ref={wrapper}
       className={cn(
-        'diagram-canvas bg-background h-[60vh] min-h-80 w-full overflow-hidden rounded-lg border',
+        'diagram-canvas h-[60vh] min-h-80 w-full overflow-hidden rounded-xl border border-border',
         className,
       )}
+      style={
+        {
+          background: palette.background,
+          '--diagram-text': palette.text,
+          '--diagram-muted': palette.muted,
+        } as CSSProperties
+      }
       role="group"
       aria-label={ariaLabel}
       onKeyDown={(event) => {
@@ -240,7 +279,7 @@ export function DiagramCanvas({
         }}
       >
         <FitOnLayoutChange layoutKey={layoutKey(diagram)} />
-        <Background gap={18} size={1} />
+        <Background gap={18} size={1} color={palette.grid} />
         <Controls showInteractive={false} aria-label="Zoom controls" />
         {diagram.nodes.length <= 400 && (
           <MiniMap
@@ -249,7 +288,8 @@ export function DiagramCanvas({
             ariaLabel="Overview of the whole diagram"
             className="!hidden sm:!block"
             nodeColor={(n) => palette.tones[(n.data as FileNodeData).tone].stroke}
-            maskColor={theme === 'dark' ? 'rgba(0,0,0,0.6)' : 'rgba(240,240,240,0.6)'}
+            bgColor={palette.background}
+            maskColor={`color-mix(in srgb, ${palette.background} 65%, transparent)`}
           />
         )}
       </ReactFlow>
@@ -331,40 +371,70 @@ export function DiagramExportBar({
   );
 }
 
-/** Small legend explaining node and edge colours. */
+type LegendTone = DiagramNode['tone'] | 'cycleEdge' | 'crossEdge' | 'typeEdge';
+const EDGE_LEGEND = { cycleEdge: 'back', crossEdge: 'cross', typeEdge: 'typeOnly' } as const;
+
+/**
+ * Legend for node and edge styles, drawn with the same tokens as the diagram. Every entry has a
+ * text label, and node meaning is also written on the nodes (entry, cycle n), so nothing relies on
+ * color alone. Pass `languages` to explain the colored edge on file nodes.
+ */
 export function DiagramLegend({
   items,
+  languages,
 }: {
-  items: { tone: DiagramNode['tone'] | 'cycleEdge' | 'crossEdge' | 'typeEdge'; label: string }[];
+  items: { tone: LegendTone; label: string }[];
+  languages?: string[];
 }) {
+  const palette = PALETTES[useDiagramTheme()];
   return (
     <ul
-      className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs"
+      className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs"
       aria-label="Legend"
     >
       {items.map((item) => (
         <li key={item.label} className="flex items-center gap-1.5">
-          {item.tone === 'cycleEdge' || item.tone === 'crossEdge' || item.tone === 'typeEdge' ? (
-            <span
-              aria-hidden="true"
-              className={cn(
-                'inline-block w-5 border-t-2 border-dashed',
-                item.tone === 'cycleEdge'
-                  ? 'border-red-500'
-                  : item.tone === 'crossEdge'
-                    ? 'border-violet-400'
-                    : 'border-slate-400',
-              )}
-            />
+          {item.tone in EDGE_LEGEND ? (
+            <svg aria-hidden="true" width="22" height="6" className="shrink-0">
+              <line
+                x1="1"
+                y1="3"
+                x2="21"
+                y2="3"
+                strokeWidth="2"
+                strokeDasharray="4 3"
+                stroke={palette.edgeTones[EDGE_LEGEND[item.tone as keyof typeof EDGE_LEGEND]]}
+              />
+            </svg>
           ) : (
             <span
               aria-hidden="true"
-              className={cn('inline-block size-3 rounded-sm border', TONE_CLASSES[item.tone])}
+              className="inline-block size-3 shrink-0 rounded-sm border"
+              style={{
+                background: palette.tones[item.tone as DiagramNode['tone']].fill,
+                borderColor: palette.tones[item.tone as DiagramNode['tone']].stroke,
+                borderWidth: item.tone === 'focus' || item.tone === 'target' ? 2 : 1,
+              }}
             />
           )}
           {item.label}
         </li>
       ))}
+      {languages && languages.length > 0 && (
+        <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>Left edge = language:</span>
+          {languages.slice(0, 8).map((language) => (
+            <span key={language} className="flex items-center gap-1">
+              <span
+                aria-hidden="true"
+                className="inline-block h-3 w-1 rounded-full"
+                style={{ background: languageColor(language) }}
+              />
+              {language}
+            </span>
+          ))}
+        </li>
+      )}
     </ul>
   );
 }

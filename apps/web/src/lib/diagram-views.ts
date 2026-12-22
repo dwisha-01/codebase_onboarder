@@ -92,6 +92,7 @@ export function buildGraphDiagram(
       sublabel: dirName(n.path),
       badges,
       tone,
+      language: n.language,
       data: { path: n.path },
     };
   });

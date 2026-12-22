@@ -4,6 +4,7 @@ import {
   diagramExport,
   EXPORT_FORMAT,
   exportFilename,
+  labelZoom,
   layoutInLayers,
   layoutWithDagre,
   nodeSize,
@@ -148,5 +149,13 @@ describe('JSON export', () => {
     });
     expect(JSON.parse(JSON.stringify(exported))).toEqual(exported);
     expect(exportFilename('acme/my app', 'module-map', 'png')).toBe('acme-my-app-module-map.png');
+  });
+});
+
+describe('labelZoom', () => {
+  it('keeps labels normal near, counter-scales them far out, and caps the scale', () => {
+    expect(labelZoom(1)).toEqual({ bucket: 'near', scale: 1 });
+    expect(labelZoom(0.45)).toEqual({ bucket: 'far', scale: 2 });
+    expect(labelZoom(0.1)).toEqual({ bucket: 'tiny', scale: 6 });
   });
 });

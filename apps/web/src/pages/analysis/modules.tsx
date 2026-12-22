@@ -1,7 +1,7 @@
 import { FILE_ROLES, type FileRole, type ModuleEdge } from '@onboarder/shared';
-import { X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { DiagramCanvas, DiagramExportBar } from '@/components/diagram-canvas';
+import { DetailsPanel } from '@/components/details-panel';
 import { FileLink } from '@/components/file-link';
 import { StaticNote } from '@/components/static-note';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/states';
@@ -15,25 +15,17 @@ import { useModules, useRepoName } from '@/lib/queries';
 
 function EdgeImports({ id, edge, onClose }: { id: string; edge: ModuleEdge; onClose: () => void }) {
   return (
-    <aside
-      className="flex flex-col gap-2 rounded-lg border p-3 text-sm"
-      aria-label={`Imports from ${edge.source} to ${edge.target}`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="text-sm font-semibold">
+    <DetailsPanel
+      label={`Imports from ${edge.source} to ${edge.target}`}
+      title={
+        <>
           <span className="font-mono">{edge.source}</span> imports{' '}
           <span className="font-mono">{edge.target}</span>
-        </h3>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0"
-          aria-label="Close import list"
-          onClick={onClose}
-        >
-          <X className="size-4" aria-hidden="true" />
-        </Button>
-      </div>
+        </>
+      }
+      closeLabel="Close import list"
+      onClose={onClose}
+    >
       <p className="text-muted-foreground text-xs">
         {formatNumber(edge.count)} file-to-file import{edge.count === 1 ? '' : 's'}
         {edge.importsTruncated ? `; the first ${edge.imports.length} are listed` : ''}.
@@ -51,7 +43,7 @@ function EdgeImports({ id, edge, onClose }: { id: string; edge: ModuleEdge; onCl
           </li>
         ))}
       </ul>
-    </aside>
+    </DetailsPanel>
   );
 }
 
@@ -134,7 +126,9 @@ export function ModulesTab({ id }: { id: string }) {
         )}
       </div>
 
-      {modules.isPending && <LoadingBlock rows={8} label="Loading the module map" />}
+      {modules.isPending && (
+        <LoadingBlock rows={8} label="Loading the module map" shape="diagram" />
+      )}
       {modules.isError && (
         <ErrorState error={modules.error} onRetry={() => void modules.refetch()} />
       )}

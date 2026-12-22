@@ -1,3 +1,5 @@
+import { notify } from './notify';
+import { palette, type DiagramTokens } from '@/design/tokens';
 import dagre from '@dagrejs/dagre';
 
 /**
@@ -15,6 +17,8 @@ export interface DiagramNode {
   sublabel?: string;
   /** Short markers shown on the node, e.g. "entry", "cycle 2". */
   badges?: string[];
+  /** Source language, drawn as a colored edge plus its name (never color alone). */
+  language?: string | null;
   tone: NodeTone;
   /** Absolute top-left position and size, in diagram units. */
   x: number;
@@ -312,73 +316,12 @@ export function bounds(nodes: DiagramNode[]): {
 
 // --- Theme ------------------------------------------------------------------------------------
 
-export interface DiagramPalette {
-  background: string;
-  text: string;
-  muted: string;
-  nodeFill: string;
-  nodeStroke: string;
-  groupFill: string;
-  edge: string;
-  tones: Record<NodeTone, { fill: string; stroke: string }>;
-  edgeTones: Record<EdgeTone, string>;
-}
+/** Diagram colors come from the design tokens (src/design/tokens.ts), so canvas and exports match. */
+export type DiagramPalette = DiagramTokens;
 
 export const PALETTES: Record<'light' | 'dark', DiagramPalette> = {
-  light: {
-    background: '#ffffff',
-    text: '#0f172a',
-    muted: '#64748b',
-    nodeFill: '#ffffff',
-    nodeStroke: '#cbd5e1',
-    groupFill: '#f8fafc',
-    edge: '#94a3b8',
-    tones: {
-      default: { fill: '#ffffff', stroke: '#cbd5e1' },
-      entry: { fill: '#ecfdf5', stroke: '#059669' },
-      cycle: { fill: '#fef2f2', stroke: '#dc2626' },
-      focus: { fill: '#e0f2fe', stroke: '#0284c7' },
-      related: { fill: '#f0f9ff', stroke: '#38bdf8' },
-      dim: { fill: '#f8fafc', stroke: '#e2e8f0' },
-      group: { fill: '#f8fafc', stroke: '#94a3b8' },
-      target: { fill: '#fffbeb', stroke: '#d97706' },
-    },
-    edgeTones: {
-      default: '#94a3b8',
-      highlight: '#0284c7',
-      dim: '#e2e8f0',
-      back: '#dc2626',
-      cross: '#a78bfa',
-      typeOnly: '#cbd5e1',
-    },
-  },
-  dark: {
-    background: '#0a0a0a',
-    text: '#f1f5f9',
-    muted: '#94a3b8',
-    nodeFill: '#171717',
-    nodeStroke: '#404040',
-    groupFill: '#111827',
-    edge: '#64748b',
-    tones: {
-      default: { fill: '#171717', stroke: '#404040' },
-      entry: { fill: '#052e1c', stroke: '#34d399' },
-      cycle: { fill: '#3b0d0d', stroke: '#f87171' },
-      focus: { fill: '#082f49', stroke: '#38bdf8' },
-      related: { fill: '#0c1a26', stroke: '#0ea5e9' },
-      dim: { fill: '#111111', stroke: '#262626' },
-      group: { fill: '#111827', stroke: '#475569' },
-      target: { fill: '#3a2504', stroke: '#fbbf24' },
-    },
-    edgeTones: {
-      default: '#64748b',
-      highlight: '#38bdf8',
-      dim: '#262626',
-      back: '#f87171',
-      cross: '#a78bfa',
-      typeOnly: '#404040',
-    },
-  },
+  light: palette.light.diagram,
+  dark: palette.dark.diagram,
 };
 
 // --- SVG export -------------------------------------------------------------------------------
@@ -577,6 +520,7 @@ export function downloadBlob(filename: string, blob: Blob): void {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  notify(`Downloaded ${filename}`);
 }
 
 export function exportFilename(
@@ -596,4 +540,22 @@ export function layoutKey(diagram: Diagram): string {
     for (let i = 0; i < part.length; i++) hash = (Math.imul(31, hash) + part.charCodeAt(i)) | 0;
   }
   return `${diagram.nodes.length}:${hash}`;
+}
+
+// --- Label zoom ---------------------------------------------------------------------------------
+
+/** Below this zoom, labels are drawn larger than the node so they stay readable. */
+const FAR_ZOOM = 0.75;
+/** Below this zoom, only key nodes (entry, focus, cycle, selected) keep their labels. */
+const TINY_ZOOM = 0.15;
+/** Labels aim for this on-screen size relative to their normal size at zoom 1. */
+const LABEL_TARGET = 0.9;
+
+/** Zoom bucket and label scale for a zoom level (exported for tests). */
+export function labelZoom(zoom: number): { bucket: 'near' | 'far' | 'tiny'; scale: number } {
+  if (zoom >= FAR_ZOOM) return { bucket: 'near', scale: 1 };
+  return {
+    bucket: zoom < TINY_ZOOM ? 'tiny' : 'far',
+    scale: Math.min(LABEL_TARGET / zoom, 6),
+  };
 }

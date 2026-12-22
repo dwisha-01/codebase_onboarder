@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { DiagramCanvas, DiagramExportBar, DiagramLegend } from '@/components/diagram-canvas';
 import { FileLink } from '@/components/file-link';
+import { DetailsPanel, FilterPanel } from '@/components/details-panel';
 import { FilePicker } from '@/components/file-picker';
 import { StaticNote } from '@/components/static-note';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/states';
@@ -28,6 +29,7 @@ import { useFiles, useFileSymbols, useGraph, useRepoName } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const NODE_LIMITS = [150, 300, 600, 1000];
+const DEFAULT_MAX_NODES = 300;
 
 function NodeDetails({
   id,
@@ -47,22 +49,11 @@ function NodeDetails({
   const near = neighbours(graph.edges, path);
   if (!node) return null;
   return (
-    <aside
-      className="flex flex-col gap-3 rounded-lg border p-3 text-sm"
-      aria-label={`Details for ${path}`}
+    <DetailsPanel
+      label={`Details for ${path}`}
+      title={<span className="font-mono text-xs">{node.path}</span>}
+      onClose={onClose}
     >
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-mono text-xs font-semibold break-all">{node.path}</h3>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0"
-          aria-label="Close details"
-          onClick={onClose}
-        >
-          <X className="size-4" aria-hidden="true" />
-        </Button>
-      </div>
       <div className="flex flex-wrap gap-1">
         {node.language && <Badge variant="secondary">{node.language}</Badge>}
         <Badge variant="outline">{node.role}</Badge>
@@ -105,7 +96,7 @@ function NodeDetails({
             kind === 'dependencies' ? 'Imports (shown files)' : 'Imported by (shown files)'
           }
         >
-          <h4 className="text-muted-foreground mb-1 text-xs font-medium">
+          <h4 className="text-muted-foreground mb-1.5 text-xs font-medium tracking-wide uppercase">
             {kind === 'dependencies' ? 'Imports' : 'Imported by'} ({near[kind].length} shown)
           </h4>
           <ul className="flex max-h-32 flex-col gap-0.5 overflow-auto">
@@ -121,7 +112,9 @@ function NodeDetails({
         </section>
       ))}
       <section aria-label="Symbols">
-        <h4 className="text-muted-foreground mb-1 text-xs font-medium">Symbols</h4>
+        <h4 className="text-muted-foreground mb-1.5 text-xs font-medium tracking-wide uppercase">
+          Symbols
+        </h4>
         {symbols.isPending && <p className="text-muted-foreground text-xs">Loading…</p>}
         {symbols.isError && (
           <p className="text-destructive text-xs">Symbols could not be loaded.</p>
@@ -146,7 +139,7 @@ function NodeDetails({
           </ul>
         )}
       </section>
-    </aside>
+    </DetailsPanel>
   );
 }
 
@@ -160,7 +153,7 @@ export function GraphTab({ id }: { id: string }) {
   const [directory, setDirectory] = useState('');
   const [language, setLanguage] = useState('');
   const [minFanIn, setMinFanIn] = useState('');
-  const [maxNodes, setMaxNodes] = useState(300);
+  const [maxNodes, setMaxNodes] = useState(DEFAULT_MAX_NODES);
   const [selected, setSelected] = useState<string | null>(null);
   const [hideIsolated, setHideIsolated] = useState(true);
   const [showAllFiles, setShowAllFiles] = useState(false);
@@ -204,6 +197,15 @@ export function GraphTab({ id }: { id: string }) {
     maxNodes,
   };
   const graph = useGraph(id, filters);
+  const activeFilters = [
+    role !== 'app',
+    !!directory,
+    !!language,
+    !!minFanIn && minFanIn !== '0',
+    maxNodes !== DEFAULT_MAX_NODES,
+    !!focus,
+    !hideIsolated,
+  ].filter(Boolean).length;
   const title = `${repo ?? 'Repository'}: dependency graph`;
   const shown = useMemo(
     () =>
@@ -231,125 +233,129 @@ export function GraphTab({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-3">
       <StaticNote />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="graph-role">Role</Label>
-          <Select
-            id="graph-role"
-            value={role}
-            onChange={(e) => setRole(e.target.value as FileRole | '')}
-          >
-            <option value="">All files</option>
-            {FILE_ROLES.map((r) => (
-              <option key={r} value={r}>
-                {r === 'app' ? 'App only' : r}
-              </option>
-            ))}
-          </Select>
+      <FilterPanel active={activeFilters}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="graph-role">Role</Label>
+            <Select
+              id="graph-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value as FileRole | '')}
+            >
+              <option value="">All files</option>
+              {FILE_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {r === 'app' ? 'App only' : r}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="graph-directory">Directory</Label>
+            <Select
+              id="graph-directory"
+              value={directory}
+              onChange={(e) => setDirectory(e.target.value)}
+            >
+              <option value="">Any</option>
+              {(directory && !directories.includes(directory)
+                ? [directory, ...directories]
+                : directories
+              ).map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="graph-language">Language</Label>
+            <Select
+              id="graph-language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+            >
+              <option value="">Any</option>
+              {languages.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="graph-fanin">Min. imported by</Label>
+            <Input
+              id="graph-fanin"
+              type="number"
+              min={0}
+              inputMode="numeric"
+              value={minFanIn}
+              onChange={(e) => setMinFanIn(e.target.value)}
+              placeholder="0"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="graph-max">Max. files</Label>
+            <Select
+              id="graph-max"
+              value={String(maxNodes)}
+              onChange={(e) => setMaxNodes(Number(e.target.value))}
+            >
+              {NODE_LIMITS.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="graph-depth">Focus depth: {depth}</Label>
+            <input
+              id="graph-depth"
+              type="range"
+              min={1}
+              max={5}
+              value={depth}
+              disabled={!focus}
+              onChange={(e) => focus && setFocus(focus, Number(e.target.value))}
+              className="accent-primary h-9"
+              aria-describedby="graph-depth-help"
+            />
+            <span id="graph-depth-help" className="sr-only">
+              Import steps around the focused file, in both directions. Focus a file to enable.
+            </span>
+          </div>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="graph-directory">Directory</Label>
-          <Select
-            id="graph-directory"
-            value={directory}
-            onChange={(e) => setDirectory(e.target.value)}
-          >
-            <option value="">Any</option>
-            {(directory && !directories.includes(directory)
-              ? [directory, ...directories]
-              : directories
-            ).map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="graph-language">Language</Label>
-          <Select
-            id="graph-language"
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-          >
-            <option value="">Any</option>
-            {languages.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="graph-fanin">Min. imported by</Label>
-          <Input
-            id="graph-fanin"
-            type="number"
-            min={0}
-            inputMode="numeric"
-            value={minFanIn}
-            onChange={(e) => setMinFanIn(e.target.value)}
-            placeholder="0"
+        <div className="flex flex-wrap items-end gap-2">
+          <FilePicker
+            key={focus ?? 'none'}
+            label="Find and focus a file"
+            files={sourcePaths}
+            initial={focus ?? ''}
+            action="Focus"
+            onPick={(p) => setFocus(p)}
           />
+          {focus && (
+            <Button variant="outline" onClick={() => setFocus(null)}>
+              <X aria-hidden="true" /> Clear focus
+            </Button>
+          )}
+          <label className="flex h-9 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={hideIsolated}
+              onChange={(e) => setHideIsolated(e.target.checked)}
+              className="accent-primary size-4"
+            />
+            Hide files with no imports
+          </label>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="graph-max">Max. files</Label>
-          <Select
-            id="graph-max"
-            value={String(maxNodes)}
-            onChange={(e) => setMaxNodes(Number(e.target.value))}
-          >
-            {NODE_LIMITS.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="graph-depth">Focus depth: {depth}</Label>
-          <input
-            id="graph-depth"
-            type="range"
-            min={1}
-            max={5}
-            value={depth}
-            disabled={!focus}
-            onChange={(e) => focus && setFocus(focus, Number(e.target.value))}
-            className="accent-primary h-9"
-            aria-describedby="graph-depth-help"
-          />
-          <span id="graph-depth-help" className="sr-only">
-            Import steps around the focused file, in both directions. Focus a file to enable.
-          </span>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-end gap-2">
-        <FilePicker
-          key={focus ?? 'none'}
-          label="Find and focus a file"
-          files={sourcePaths}
-          initial={focus ?? ''}
-          action="Focus"
-          onPick={(p) => setFocus(p)}
-        />
-        {focus && (
-          <Button variant="outline" onClick={() => setFocus(null)}>
-            <X aria-hidden="true" /> Clear focus
-          </Button>
-        )}
-        <label className="flex h-9 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={hideIsolated}
-            onChange={(e) => setHideIsolated(e.target.checked)}
-            className="accent-primary size-4"
-          />
-          Hide files with no imports
-        </label>
-      </div>
+      </FilterPanel>
 
-      {graph.isPending && <LoadingBlock rows={8} label="Loading the dependency graph" />}
+      {graph.isPending && (
+        <LoadingBlock rows={8} label="Loading the dependency graph" shape="diagram" />
+      )}
       {graph.isError && <ErrorState error={graph.error} onRetry={() => void graph.refetch()} />}
       {graph.data && shown && diagram && (
         <>
@@ -385,7 +391,7 @@ export function GraphTab({ id }: { id: string }) {
           {clustered && (
             <p
               role="note"
-              className="rounded-md border border-sky-500/40 bg-sky-500/10 p-2 text-xs"
+              className="rounded-md border border-info/40 bg-info-soft text-info-strong p-2 text-xs"
             >
               {formatNumber(shown.graph.nodes.length)} files are too many to draw smoothly, so they
               are grouped into {clustered.clusters.length} folders (edge labels count imports).
@@ -404,7 +410,7 @@ export function GraphTab({ id }: { id: string }) {
           {note && (
             <p
               role="note"
-              className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs"
+              className="rounded-md border border-note-border bg-note text-note-foreground p-2 text-xs"
             >
               {note} For the whole repository at once, use the Module Map.
             </p>
@@ -452,6 +458,15 @@ export function GraphTab({ id }: { id: string }) {
             </div>
           )}
           <DiagramLegend
+            languages={
+              clustered
+                ? undefined
+                : [
+                    ...new Set(
+                      shown.graph.nodes.map((n) => n.language).filter((l): l is string => !!l),
+                    ),
+                  ].sort()
+            }
             items={[
               { tone: 'entry', label: 'Entry point' },
               { tone: 'cycle', label: 'In an import cycle' },
