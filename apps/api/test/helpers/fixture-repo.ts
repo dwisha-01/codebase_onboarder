@@ -43,6 +43,9 @@ export function git(cwd: string, args: string[]): string {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
+      // Never wait for a prompt or a credential helper (Git Credential Manager on Windows).
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+      timeout: 30_000,
     },
   ).trim();
 }

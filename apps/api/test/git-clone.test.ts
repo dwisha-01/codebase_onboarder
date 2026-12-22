@@ -187,16 +187,17 @@ describe('cloneRepository (local fixture repos)', () => {
 
   it('does not fetch submodules', async () => {
     const sub = createFixtureRepo({ 'inside-submodule.txt': 'secret' });
+    const subCommit = git(sub.dir, ['rev-parse', 'HEAD']);
     const repo = createFixtureRepo({ 'README.md': '# parent' });
-    git(repo.dir, [
-      '-c',
-      'protocol.file.allow=always',
-      'submodule',
-      'add',
-      '-q',
-      sub.url,
-      'vendored',
-    ]);
+    // Record the submodule the way `git submodule add` leaves it in the parent (.gitmodules plus a
+    // gitlink), without the nested clone that command runs: that clone is slow on Windows and
+    // could wait on a credential helper.
+    fs.writeFileSync(
+      path.join(repo.dir, '.gitmodules'),
+      `[submodule "vendored"]\n\tpath = vendored\n\turl = ${sub.url}\n`,
+    );
+    git(repo.dir, ['add', '.gitmodules']);
+    git(repo.dir, ['update-index', '--add', '--cacheinfo', `160000,${subCommit},vendored`]);
     git(repo.dir, ['commit', '-qm', 'add submodule']);
     const opts = options(repo.url);
 
