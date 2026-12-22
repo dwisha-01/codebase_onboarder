@@ -8,17 +8,31 @@ describe('tab availability rules', () => {
   it('lists the tabs in order with coming-soon tabs marked', () => {
     expect(ANALYSIS_TABS.map((t) => t.id)).toEqual([
       'overview',
-      'setup',
-      'interview',
       'files',
+      'search',
       'dependencies',
       'architecture',
       'graph',
       'flow',
       'modules',
-      'search',
       'impact',
       'ask',
+      'setup',
+      'interview',
+    ]);
+    expect(ANALYSIS_TABS.map((t) => t.group)).toEqual([
+      'explore',
+      'explore',
+      'explore',
+      'understand',
+      'understand',
+      'understand',
+      'understand',
+      'understand',
+      'understand',
+      'learn',
+      'learn',
+      'learn',
     ]);
     expect(ANALYSIS_TABS.filter((t) => t.comingSoon)).toEqual([]);
   });

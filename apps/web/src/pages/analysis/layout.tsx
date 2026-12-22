@@ -1,14 +1,15 @@
 import { ExternalLink, GitBranch } from 'lucide-react';
 import { graphDataAvailable } from '@onboarder/shared';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { ErrorBoundary } from '@/components/error-boundary';
-import { ErrorState, LoadingBlock } from '@/components/states';
+import { ErrorState, LoadingBlock, type LoadingShape } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { isApiError } from '@/lib/errors';
 import { useAnalysisStatus, useOverview } from '@/lib/queries';
-import { ANALYSIS_TABS, findTab, tabAvailability, type TabId } from '@/lib/tabs';
+import { useDocumentTitle } from '@/lib/document-title';
+import { ANALYSIS_TABS, findTab, TAB_GROUPS, tabAvailability, type TabId } from '@/lib/tabs';
 import { cn } from '@/lib/utils';
 import { StageBadge } from '../home';
 import { ReportButton } from './report-button';
@@ -53,32 +54,37 @@ function RepoHeader({ id }: { id: string }) {
   const overview = useOverview(id, 'app');
   const analysis = overview.data?.analysis;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <h1 className="text-xl font-semibold tracking-tight">
-        {analysis ? `${analysis.owner}/${analysis.name}` : 'Analysis'}
-      </h1>
-      {analysis && (
-        <>
-          <span className="text-muted-foreground flex items-center gap-1 text-sm">
-            <GitBranch className="size-3.5" aria-hidden="true" />
-            {analysis.resolvedRef ?? analysis.requestedRef ?? 'default branch'}
-            {analysis.commitSha && (
-              <span className="font-mono text-xs">@{analysis.commitSha.slice(0, 7)}</span>
-            )}
-          </span>
-          <a
-            href={analysis.repoUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="text-muted-foreground hover:text-foreground flex items-center gap-1 text-sm"
-          >
-            GitHub <ExternalLink className="size-3" aria-hidden="true" />
-            <span className="sr-only">(opens in a new tab)</span>
-          </a>
-          <StageBadge stage={analysis.stage} />
-          <ReportButton id={id} />
-        </>
-      )}
+    <div className="flex min-w-0 items-center gap-x-3 gap-y-1 py-2.5 sm:py-3">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <h1 className="min-w-0 truncate text-lg font-semibold tracking-tight sm:text-xl">
+            {analysis ? `${analysis.owner}/${analysis.name}` : 'Analysis'}
+          </h1>
+          {analysis && <StageBadge stage={analysis.stage} />}
+        </div>
+        {analysis && (
+          <div className="text-muted-foreground hidden min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:flex">
+            <span className="flex items-center gap-1">
+              <GitBranch className="size-3.5" aria-hidden="true" />
+              <span className="sr-only">Branch or tag:</span>
+              {analysis.resolvedRef ?? analysis.requestedRef ?? 'default branch'}
+              {analysis.commitSha && (
+                <span className="font-mono text-xs">@{analysis.commitSha.slice(0, 7)}</span>
+              )}
+            </span>
+            <a
+              href={analysis.repoUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-foreground flex items-center gap-1 rounded"
+            >
+              GitHub <ExternalLink className="size-3" aria-hidden="true" />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+          </div>
+        )}
+      </div>
+      {analysis && <ReportButton id={id} />}
     </div>
   );
 }
@@ -92,61 +98,98 @@ function TabNav({
   active: TabId;
   stage: Parameters<typeof tabAvailability>[1];
 }) {
+  const activeRef = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    // Keep the current tab visible in the scrolling tab bar on phones.
+    activeRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [active]);
+  const base =
+    'inline-flex h-9 items-center rounded-md px-3 text-sm whitespace-nowrap transition-colors duration-(--duration-fast)';
   return (
-    <nav aria-label="Analysis sections" className="-mx-4 overflow-x-auto px-4">
-      <ul className="flex min-w-max gap-1 border-b">
-        {ANALYSIS_TABS.map((tab) => {
-          const availability = tabAvailability(tab, stage);
-          const base =
-            'inline-flex h-9 items-center border-b-2 px-3 text-sm whitespace-nowrap outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px] rounded-t-md';
-          if (availability.state !== 'available') {
-            return (
-              <li key={tab.id}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
-                      tabIndex={0}
-                      aria-disabled="true"
+    <nav
+      aria-label="Analysis sections"
+      className="-mx-4 overflow-x-auto px-4 pb-2 [scrollbar-width:thin]"
+    >
+      <ul className="flex min-w-max items-center gap-1">
+        {TAB_GROUPS.map((group, gi) => (
+          <li key={group.id} className="flex items-center gap-1">
+            {gi > 0 && <span aria-hidden="true" className="bg-border mx-2 h-5 w-px" />}
+            <span className="text-muted-foreground px-1 text-[0.6875rem] font-semibold tracking-wider uppercase">
+              {group.label}
+            </span>
+            <ul aria-label={group.label} className="flex items-center gap-1">
+              {ANALYSIS_TABS.filter((t) => t.group === group.id).map((tab) => {
+                const availability = tabAvailability(tab, stage);
+                if (availability.state !== 'available') {
+                  return (
+                    <li key={tab.id}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span
+                            tabIndex={0}
+                            aria-disabled="true"
+                            className={cn(
+                              base,
+                              'text-muted-foreground cursor-not-allowed opacity-60',
+                            )}
+                          >
+                            {tab.label}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>{availability.reason}</TooltipContent>
+                      </Tooltip>
+                    </li>
+                  );
+                }
+                const isActive = tab.id === active;
+                return (
+                  <li key={tab.id}>
+                    <Link
+                      ref={isActive ? activeRef : undefined}
+                      href={`/analysis/${id}/${tab.id}`}
+                      aria-current={isActive ? 'page' : undefined}
                       className={cn(
                         base,
-                        'text-muted-foreground/70 cursor-not-allowed border-transparent',
+                        isActive
+                          ? 'bg-accent text-accent-foreground font-medium shadow-[inset_0_-2px_0_var(--primary)]'
+                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                       )}
                     >
                       {tab.label}
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>{availability.reason}</TooltipContent>
-                </Tooltip>
-              </li>
-            );
-          }
-          const isActive = tab.id === active;
-          return (
-            <li key={tab.id}>
-              <Link
-                href={`/analysis/${id}/${tab.id}`}
-                aria-current={isActive ? 'page' : undefined}
-                className={cn(
-                  base,
-                  isActive
-                    ? 'border-primary font-medium'
-                    : 'text-muted-foreground hover:text-foreground border-transparent',
-                )}
-              >
-                {tab.label}
-              </Link>
-            </li>
-          );
-        })}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </li>
+        ))}
       </ul>
     </nav>
   );
 }
 
+const FALLBACK_SHAPE: Partial<Record<TabId, LoadingShape>> = {
+  overview: 'dashboard',
+  graph: 'diagram',
+  flow: 'diagram',
+  modules: 'diagram',
+  impact: 'diagram',
+  architecture: 'document',
+  ask: 'chat',
+  setup: 'document',
+  interview: 'document',
+};
+
+function TabTitle({ id, label }: { id: string; label: string }) {
+  const analysis = useOverview(id, 'app').data?.analysis;
+  useDocumentTitle(label, analysis ? `${analysis.owner}/${analysis.name}` : null);
+  return null;
+}
+
 export function AnalysisLayout({ id, tab }: { id: string; tab: string }) {
   const status = useAnalysisStatus(id);
 
-  if (status.isPending) return <LoadingBlock rows={6} label="Loading analysis" />;
+  if (status.isPending) return <LoadingBlock rows={6} label="Loading analysis" shape="page" />;
   if (status.isError && !status.data) {
     return (
       <div className="flex max-w-2xl flex-col gap-4">
@@ -170,9 +213,12 @@ export function AnalysisLayout({ id, tab }: { id: string; tab: string }) {
   const Content = config ? TAB_CONTENT[config.id] : undefined;
 
   return (
-    <div className="flex flex-col gap-4">
-      <RepoHeader id={id} />
-      <TabNav id={id} active={(config?.id ?? 'overview') as TabId} stage={data.stage} />
+    <div className="flex flex-col gap-5">
+      <TabTitle id={id} label={config?.label ?? 'Analysis'} />
+      <div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-30 -mx-4 -mt-6 border-b border-border px-4 backdrop-blur sm:-mt-8">
+        <RepoHeader id={id} />
+        <TabNav id={id} active={(config?.id ?? 'overview') as TabId} stage={data.stage} />
+      </div>
       <ErrorBoundary resetKey={tab}>
         {!config && (
           <ErrorState
@@ -189,7 +235,11 @@ export function AnalysisLayout({ id, tab }: { id: string; tab: string }) {
           />
         )}
         {config && availability?.state === 'available' && Content && (
-          <Suspense fallback={<LoadingBlock label={`Loading ${config.label}…`} />}>
+          <Suspense
+            fallback={
+              <LoadingBlock label={`Loading ${config.label}…`} shape={FALLBACK_SHAPE[config.id]} />
+            }
+          >
             <Content id={id} />
           </Suspense>
         )}

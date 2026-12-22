@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Compass } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Redirect, Route, Switch } from 'wouter';
+import { KeyboardShortcuts } from '@/components/keyboard-shortcuts';
 import { SystemBadge } from '@/components/system-badge';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { Toaster } from '@/components/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AnalysisLayout } from '@/pages/analysis/layout';
 import { HomePage } from '@/pages/home';
@@ -26,13 +29,23 @@ export function App() {
             >
               Skip to content
             </a>
-            <header className="border-b">
+            <header className="border-b border-border">
               <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4">
-                <Link href="/" className="font-semibold whitespace-nowrap">
+                <Link
+                  href="/"
+                  className="flex items-center gap-2 rounded font-semibold whitespace-nowrap"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="bg-primary text-primary-foreground grid size-7 place-items-center rounded-md"
+                  >
+                    <Compass className="size-4" />
+                  </span>
                   Codebase Onboarder
                 </Link>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1">
                   <SystemBadge />
+                  <KeyboardShortcuts />
                   <ThemeToggle />
                 </div>
               </div>
@@ -50,6 +63,7 @@ export function App() {
                 <Route component={NotFoundPage} />
               </Switch>
             </main>
+            <Toaster />
           </div>
         </TooltipProvider>
       </ThemeProvider>

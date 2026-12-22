@@ -25,14 +25,21 @@ export function ReportButton({ id }: { id: string }) {
     }
   };
   return (
-    <span className="flex items-center gap-2 sm:ml-auto">
-      <Button variant="outline" size="sm" onClick={() => void download()} disabled={busy}>
+    <span className="flex shrink-0 items-center gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => void download()}
+        disabled={busy}
+        aria-label="Download report (.md)"
+      >
         {busy ? (
           <Loader2 className="animate-spin" aria-hidden="true" />
         ) : (
           <FileDown aria-hidden="true" />
         )}
-        Download report (.md)
+        <span className="hidden sm:inline">Download report (.md)</span>
+        <span className="sm:hidden">Report</span>
       </Button>
       {error && (
         <span role="alert" className="text-destructive text-xs">
