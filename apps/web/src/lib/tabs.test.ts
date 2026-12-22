@@ -8,6 +8,7 @@ describe('tab availability rules', () => {
   it('lists the tabs in order with coming-soon tabs marked', () => {
     expect(ANALYSIS_TABS.map((t) => t.id)).toEqual([
       'overview',
+      'setup',
       'files',
       'dependencies',
       'architecture',
@@ -28,6 +29,7 @@ describe('tab availability rules', () => {
     for (const stage of ['chunking', 'embedding', 'ready'] as const) {
       for (const id of [
         'overview',
+        'setup',
         'files',
         'dependencies',
         'architecture',

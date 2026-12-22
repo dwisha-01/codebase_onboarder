@@ -26,6 +26,7 @@ export const queryKeys = {
     ['analysis', id, 'flow', entry, depth] as const,
   modules: (id: string, level: number, role: string) =>
     ['analysis', id, 'modules', level, role] as const,
+  setup: (id: string) => ['analysis', id, 'setup'] as const,
   symbolImpact: (id: string, path: string, symbol: string, depth: number) =>
     ['analysis', id, 'symbol-impact', path, symbol, depth] as const,
   impact: (id: string, path: string, depth: number) =>
@@ -235,6 +236,14 @@ export function useModules(id: string, level: number, role: FileRole | 'all') {
         signal,
       }),
     placeholderData: keepPreviousData,
+    ...stable,
+  });
+}
+
+export function useSetupGuide(id: string) {
+  return useQuery({
+    queryKey: queryKeys.setup(id),
+    queryFn: ({ signal }) => api.setupGuide({ params: { id }, signal }),
     ...stable,
   });
 }

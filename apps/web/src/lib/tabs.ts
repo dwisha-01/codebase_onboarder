@@ -7,6 +7,7 @@ import {
 
 export type TabId =
   | 'overview'
+  | 'setup'
   | 'files'
   | 'dependencies'
   | 'architecture'
@@ -29,6 +30,7 @@ export interface TabConfig {
 /** One place for every tab and the rule that decides when it can be used. */
 export const ANALYSIS_TABS: readonly TabConfig[] = [
   { id: 'overview', label: 'Overview', availableFrom: GRAPH_DATA_STAGE },
+  { id: 'setup', label: 'Setup', availableFrom: GRAPH_DATA_STAGE },
   { id: 'files', label: 'Files', availableFrom: GRAPH_DATA_STAGE },
   { id: 'dependencies', label: 'Dependencies', availableFrom: GRAPH_DATA_STAGE },
   { id: 'architecture', label: 'Architecture', availableFrom: GRAPH_DATA_STAGE },

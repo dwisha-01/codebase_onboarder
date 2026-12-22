@@ -88,7 +88,7 @@ export function setupGuideMarkdown(
     push('_No supported stack was detected (Node, Python, Java, Go or Docker)._', '');
   } else {
     push(
-      `**Stack:** ${guide.stacks.map((s) => `${s.name} (${s.tool}${s.root ? ` in \`${s.root}\`` : ''})`).join(', ')}`,
+      `**Stack:** ${guide.stacks.map((s) => `${s.name} (${s.tool}${s.basis === 'inferred' ? ', inferred' : ''}${s.root ? ` in \`${s.root}\`` : ''})`).join(', ')}`,
       '',
     );
   }

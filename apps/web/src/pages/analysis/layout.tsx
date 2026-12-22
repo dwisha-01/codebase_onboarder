@@ -30,9 +30,11 @@ const GraphTab = tab(() => import('./graph'), 'GraphTab');
 const FlowTab = tab(() => import('./flow'), 'FlowTab');
 const ModulesTab = tab(() => import('./modules'), 'ModulesTab');
 const ImpactTab = tab(() => import('./impact'), 'ImpactTab');
+const SetupTab = tab(() => import('./setup'), 'SetupTab');
 
 const TAB_CONTENT: Partial<Record<TabId, (props: { id: string }) => ReactNode>> = {
   overview: OverviewTab,
+  setup: SetupTab,
   files: FilesTab,
   dependencies: DependenciesTab,
   architecture: ArchitectureTab,
