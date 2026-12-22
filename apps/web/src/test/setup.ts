@@ -1,6 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
+
+// findBy*/waitFor default to 1 s. The first test in a file pays for module loading and the first
+// render, which on slower machines (seen on Windows) can take longer; 5 s keeps those from
+// timing out. Tests that pass are not slowed down: waits end as soon as the element appears.
+configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => {
   cleanup();
