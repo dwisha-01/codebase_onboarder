@@ -160,8 +160,8 @@ model numbers.
 - **No runtime proof.** Nothing is executed, so graphs, flows and impact show detected static relationships, not
   what happens at runtime. Tests are listed, not run.
 - **Keyword-only test code.** Test files are not embedded, so Ask finds them through keyword matches only.
-- **Scope.** Public GitHub repositories only. Accounts keep each user's analyses and Ask conversations apart, but
-  there is no password reset or email verification yet (the server owner can delete an account in the database).
+- **Scope.** Public repositories, and private ones once a user connects GitHub. There is no email verification
+  at sign-up.
   Large repositories are capped (`MAX_FILES`, `MAX_TOTAL_SCAN_BYTES`, `MAX_CHUNKS`); the UI says when results are
   truncated.
 
@@ -180,6 +180,36 @@ same commit is reused across users but linked to each one, and other users' anal
   SHA-256 is stored, and logging out deletes the session on the server.
 - GitHub sign-in uses a one-time `state` cookie, asks only for `read:user`, matches accounts by GitHub's numeric id
   (never by email), and does not keep the GitHub token.
+
+**Forgot password.** The login page links to a reset form. A single-use link (valid for an hour, only its hash
+stored) is emailed through SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`; Gmail works with
+an app password). Without SMTP the link is printed in the server terminal. Using it signs out every other session.
+
+**Account settings** (`/settings`, from the account menu): change your name and password, sign out other devices,
+connect or disconnect GitHub, and delete the account (with your password and typing DELETE). Deleting also removes
+the analyses of your private repositories.
+
+**Private repositories.** In settings, **Connect GitHub** asks GitHub for `repo` access (GitHub has no read-only
+scope for this; the app only reads). The token is encrypted with AES-256-GCM (`TOKEN_ENCRYPTION_KEY`, or a key
+generated into `DATA_DIR/secret.key`) and passed to git as a `github.com`-only header through `GIT_CONFIG_*`
+environment variables, never on the command line. A private repository's analysis belongs to its owner only and is
+never reused for anyone else. Disconnecting revokes the grant at GitHub.
+
+## Pull requests
+
+The **Pull request** tab takes a link like `https://github.com/owner/repo/pull/123` of the analyzed repository and
+lists, from the analysis: each changed file with what imports it and how far changes reach (three import steps),
+endpoints and entry points involved, tests worth running (tests that import the changed files or are named after
+them), changes without tests, and files that still import something the PR deletes or renames. It calls only
+api.github.com (with your token when GitHub is connected; otherwise GitHub allows 60 requests an hour per server)
+and warns when the analysis isn't of the PR's base commit.
+
+## Ask models
+
+`ASK_MODEL=small` (default) uses Qwen2.5-Coder 0.5B; `ASK_MODEL=large` uses the 1.5B model (one 1.9 GB file; three times the parameters,
+so answers take noticeably longer on a laptop CPU; it gets a 150 s limit instead of 60 s). After switching, run `pnpm models:download`.
+Retrieval also indexes test files by meaning and adds files connected by imports to the best matches, so
+cross-file questions get both sides of a call.
 
 ## Security
 

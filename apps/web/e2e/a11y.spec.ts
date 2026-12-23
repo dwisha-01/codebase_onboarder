@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 const demo = `/analysis/${DEMO_ANALYSIS_ID}`;
 const screens = [
   { name: 'home', path: '/', ready: 'Understand a codebase before you touch it' },
+  { name: 'settings', path: '/settings', ready: 'Account settings' },
   ...[
     'overview',
     'files',
@@ -17,6 +18,7 @@ const screens = [
     'flow',
     'modules',
     'impact',
+    'pull-request',
     'ask',
     'setup',
     'interview',
@@ -45,7 +47,7 @@ async function scan(page: Page) {
 for (const theme of ['light', 'dark'] as const) {
   test.describe(`accessibility of the login pages (${theme})`, () => {
     test.use({ colorScheme: theme, storageState: { cookies: [], origins: [] } });
-    for (const path of ['/login', '/signup']) {
+    for (const path of ['/login', '/signup', '/forgot-password']) {
       test(path, async ({ page }) => {
         await page.addInitScript((t) => localStorage.setItem('onboarder-theme', t), theme);
         await page.goto(path);
