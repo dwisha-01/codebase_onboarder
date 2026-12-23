@@ -76,6 +76,7 @@ function RepoHeader({ id }: { id: string }) {
           {analysis ? (
             <>
               <span className="text-muted-foreground font-normal">{analysis.owner}/</span>
+              <wbr />
               {analysis.name}
             </>
           ) : (
@@ -212,8 +213,8 @@ function TabNav({
                       className={cn(
                         item,
                         isActive
-                          ? 'bg-accent text-accent-foreground font-semibold'
-                          : 'text-foreground/80 hover:bg-muted hover:text-foreground',
+                          ? 'bg-accent text-accent-foreground lg:bg-card lg:text-foreground font-semibold lg:rounded-l-none lg:shadow-[inset_3px_0_0_var(--primary),0_1px_2px_rgb(0_0_0/0.04)]'
+                          : 'text-foreground/80 hover:bg-muted lg:hover:bg-card hover:text-foreground',
                       )}
                     >
                       {body}
@@ -278,7 +279,7 @@ export function AnalysisLayout({ id, tab }: { id: string; tab: string }) {
       <TabTitle id={id} label={config?.label ?? 'Analysis'} />
       <aside
         aria-label="Repository and sections"
-        className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-30 -mx-4 -mt-6 border-b border-border px-4 backdrop-blur sm:-mt-8 lg:top-6 lg:mx-0 lg:mt-0 lg:flex lg:max-h-[calc(100dvh-3rem)] lg:flex-col lg:gap-6 lg:overflow-y-auto lg:border-0 lg:bg-transparent lg:px-0 lg:backdrop-blur-none"
+        className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-0 z-30 -mx-4 -mt-6 border-b border-border px-4 backdrop-blur sm:-mt-8 lg:top-6 lg:mx-0 lg:mt-0 lg:flex lg:max-h-[calc(100dvh-3rem)] lg:flex-col lg:gap-6 lg:overflow-y-auto lg:rounded-xl lg:border lg:border-border lg:bg-muted lg:p-4 lg:backdrop-blur-none"
       >
         <RepoHeader id={id} />
         <TabNav id={id} active={(config?.id ?? 'overview') as TabId} stage={data.stage} />
