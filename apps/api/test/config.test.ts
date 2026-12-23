@@ -153,3 +153,24 @@ describe('isFullyQualified', () => {
     expect(isFullyQualified(p, platform)).toBe(expected);
   });
 });
+
+describe('ASK_MODEL', () => {
+  it('defaults to the small answer model with a 60 s limit', () => {
+    const config = loadConfig({});
+    expect(config.models.generation.modelId).toBe('onnx-community/Qwen2.5-Coder-0.5B-Instruct');
+    expect(config.limits.generationTimeoutMs).toBe(60_000);
+  });
+  it('switches to the 1.5B model with more time, and an explicit model id still wins', () => {
+    const large = loadConfig({ ASK_MODEL: 'large' });
+    expect(large.models.generation.modelId).toBe('onnx-community/Qwen2.5-Coder-1.5B-Instruct');
+    expect(large.limits.generationTimeoutMs).toBe(150_000);
+    const custom = loadConfig({
+      ASK_MODEL: 'large',
+      GENERATION_MODEL_ID: 'me/model',
+      GENERATION_TIMEOUT_MS: '9000',
+    });
+    expect(custom.models.generation.modelId).toBe('me/model');
+    expect(custom.limits.generationTimeoutMs).toBe(9000);
+    expect(() => loadConfig({ ASK_MODEL: 'huge' })).toThrow();
+  });
+});

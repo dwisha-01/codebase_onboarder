@@ -25,6 +25,10 @@ export interface GatheredEvidence {
 
 const MAX_LIST = 25;
 
+/** Graph expansion: neighbours of the top this-many matched files, at most this many added. */
+const MAX_EXPANSION_SEEDS = 2;
+const MAX_EXPANDED_FILES = 3;
+
 function codeItem(chunk: ChunkRow, score: number | null): EvidenceItem {
   return {
     kind: 'code',
@@ -312,6 +316,35 @@ export async function gatherEvidence(
     detail: `Hybrid search (embeddings + keywords) returned ${hits.length} chunks; ${relevant.length} look related.`,
   });
 
+  // Cross-file questions need the other side of an import too: add the files the best matches
+  // import (code, not type-only) or are imported by. Symbol and impact questions get this already.
+  const connected: EvidenceItem[] = [];
+  if (intent !== 'symbol_lookup' && intent !== 'change_impact') {
+    const shown = new Set(relevant.map((h) => h.chunk.path));
+    const picked: string[] = [];
+    for (const seed of [...shown].slice(0, MAX_EXPANSION_SEEDS)) {
+      const neighbours = [
+        ...edgesFrom(ctx, seed)
+          .filter((e) => !e.type_only)
+          .map((e) => e.target),
+        ...edgesTo(ctx, seed),
+      ];
+      for (const neighbour of neighbours) {
+        if (picked.length >= MAX_EXPANDED_FILES) break;
+        if (!shown.has(neighbour) && !picked.includes(neighbour)) picked.push(neighbour);
+      }
+    }
+    for (const path of picked) {
+      const chunk = chunkAt(ctx.db, ctx.analysisId, path, 1);
+      if (chunk) connected.push(codeItem(chunk, null));
+    }
+    if (connected.length > 0)
+      steps.push({
+        label: 'Followed imports from the best matches',
+        detail: `Added ${connected.map((c) => (c.kind === 'code' ? c.path : c.label)).join(', ')}, connected to them by imports.`,
+      });
+  }
+
   const defined: EvidenceItem[] = [];
   const definitionLines: string[] = [];
   const definitionPaths: string[] = [];
@@ -403,8 +436,20 @@ export async function gatherEvidence(
   // Order: what the question names, then facts its intent asked for, then retrieved chunks.
   const ordered =
     intent === 'code_explanation' || intent === 'symbol_lookup'
-      ? [...defined, ...fileChunks, ...relevant.map((h) => codeItem(h.chunk, h.score)), ...facts]
-      : [...facts, ...defined, ...fileChunks, ...relevant.map((h) => codeItem(h.chunk, h.score))];
+      ? [
+          ...defined,
+          ...fileChunks,
+          ...relevant.map((h) => codeItem(h.chunk, h.score)),
+          ...connected,
+          ...facts,
+        ]
+      : [
+          ...facts,
+          ...defined,
+          ...fileChunks,
+          ...relevant.map((h) => codeItem(h.chunk, h.score)),
+          ...connected,
+        ];
   const items: EvidenceItem[] = [];
   const seen = new Set<string>();
   for (const item of ordered) {

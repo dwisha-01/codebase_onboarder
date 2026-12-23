@@ -226,6 +226,16 @@ describe('POST /api/repositories/:id/ask', () => {
 });
 
 describe('intent-specific evidence', () => {
+  it('adds files connected by imports to the best matches, for cross-file questions', async () => {
+    const ctx = await setup({ env: { ASK_MIN_SIMILARITY: '0.99' } });
+    // Only the keyword side matches "rows"/"Map" in db.ts; users.ts imports db.ts.
+    const res = await ctx.ask('How are rows kept in the Map?').expect(200);
+    const body = AskResponseSchema.parse(res.body);
+    const step = body.steps.find((s) => s.label === 'Followed imports from the best matches');
+    expect(step?.detail).toContain('src/users.ts');
+    expect(body.sources.some((s) => s.path === 'src/users.ts')).toBe(true);
+  });
+
   it('symbol lookup puts the declaration first and lists its users', async () => {
     const ctx = await setup();
     const body = (await ctx.ask('Where is `writeRow` defined?').expect(200)).body;

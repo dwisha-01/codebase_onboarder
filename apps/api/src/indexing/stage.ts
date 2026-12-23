@@ -124,21 +124,11 @@ export async function runEmbeddingStage(
     return { state: 'unavailable', code: 'embedding_model_missing', message };
   }
 
-  // Test code and tiny files are keyword-only (see embed-policy.ts).
-  const kinds = new Map(
-    (
-      db.prepare('SELECT path, kind FROM files WHERE analysis_id = ?').all(id) as {
-        path: string;
-        kind: string;
-      }[]
-    ).map((f) => [f.path, f.kind]),
-  );
+  // Tiny files are keyword-only (see embed-policy.ts).
   const chunks = store.chunks(id);
   const perFile = new Map<string, number>();
   for (const c of chunks) perFile.set(c.path, (perFile.get(c.path) ?? 0) + 1);
-  const toEmbed = chunks.filter(
-    (c) => !isKeywordOnly(c, kinds.get(c.path) ?? 'source', perFile.get(c.path)!),
-  );
+  const toEmbed = chunks.filter((c) => !isKeywordOnly(c, perFile.get(c.path)!));
   const keywordOnly = chunks.length - toEmbed.length;
   const wanted = new Set(toEmbed.map((c) => c.contentHash));
   const total = wanted.size;

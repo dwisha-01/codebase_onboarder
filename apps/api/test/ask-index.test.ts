@@ -318,7 +318,7 @@ describe('index helpers', () => {
 });
 
 describe('keyword-only chunks', () => {
-  it('skips vectors for test code and tiny files but keeps them searchable by keyword', async () => {
+  it('embeds test code, skips vectors only for tiny files, and keeps everything searchable', async () => {
     const files = {
       'src/orders.ts':
         'export function placeOrder(customer: string, items: string[]) {\n  const total = items.length * 10;\n  return { customer, items, total, status: "placed" };\n}\n',
@@ -340,10 +340,11 @@ describe('keyword-only chunks', () => {
     expect(ctx.analyses.status(id)?.stage).toBe('ready');
 
     expect(provider.texts.some((t) => t.includes('placeOrder(customer'))).toBe(true);
-    expect(provider.texts.some((t) => t.includes('describe('))).toBe(false);
+    // Tests are found by meaning too; the one-line barrel file is keyword-only.
+    expect(provider.texts.some((t) => t.includes('describe('))).toBe(true);
     expect(provider.texts.some((t) => t.includes("export * from './orders'"))).toBe(false);
     const status = ctx.analyses.indexes.status(id);
-    expect(status.keywordOnly).toBe(2);
+    expect(status.keywordOnly).toBe(1);
     expect(status.state).toBe('ready');
 
     const search = await request(ctx.app)
@@ -351,7 +352,14 @@ describe('keyword-only chunks', () => {
       .query({ q: 'totals the items for a customer order' })
       .expect(200);
     const hit = search.body.results.find((r: { path: string }) => r.path === 'test/orders.test.ts');
-    expect(hit).toMatchObject({ vectorRank: null });
+    expect(hit.vectorRank).not.toBeNull();
     expect(hit.keywordRank).not.toBeNull();
+    const barrel = await request(ctx.app)
+      .get(`/api/repositories/${id}/semantic-search`)
+      .query({ q: "export from './orders'" })
+      .expect(200);
+    expect(
+      barrel.body.results.find((r: { path: string }) => r.path === 'src/index.ts'),
+    ).toMatchObject({ vectorRank: null });
   });
 });
