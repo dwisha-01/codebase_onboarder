@@ -42,6 +42,8 @@ export interface PipelineDeps {
   localSourceFor?: (analysisId: string) => string | null;
   /** Checked when the embedding stage starts, since models can be downloaded while the API runs. */
   embeddingStatus: () => ModelStatus;
+  /** The owner's GitHub token for a private analysis; null for public ones. */
+  cloneTokenFor?: (analysisId: string) => string | null;
 }
 
 export class PipelineError extends Error {
@@ -103,6 +105,7 @@ export async function runAnalysis(
             maxBytes: config.limits.maxCloneBytes,
             allowedProtocols: deps.allowedProtocols ?? ['https'],
             signal,
+            token: deps.cloneTokenFor?.(id) ?? null,
           });
       commit = { resolvedRef: cloned.resolvedRef, commitSha: cloned.commitSha };
 

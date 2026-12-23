@@ -52,14 +52,30 @@ export class AnalysisStore {
     return this.now().toISOString();
   }
 
-  create(id: string, repo: GitHubRepository, requestedRef: string | null): void {
+  /** `ownerUserId` marks a private repository's analysis, which only that user may see or reuse. */
+  create(
+    id: string,
+    repo: GitHubRepository,
+    requestedRef: string | null,
+    ownerUserId: string | null = null,
+  ): void {
     const ts = this.timestamp();
     this.db.transaction(() => {
       this.db
         .prepare(
-          `INSERT INTO analyses (id, repo_url, owner, name, requested_ref, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO analyses (id, repo_url, owner, name, requested_ref, created_at, is_private, owner_user_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, repo.url, repo.owner, repo.name, requestedRef, ts);
+        .run(
+          id,
+          repo.url,
+          repo.owner,
+          repo.name,
+          requestedRef,
+          ts,
+          ownerUserId ? 1 : 0,
+          ownerUserId,
+        );
       this.db
         .prepare(
           `INSERT INTO jobs (analysis_id, stage, progress, attempts, updated_at) VALUES (?, 'queued', 0, 0, ?)`,
@@ -81,14 +97,24 @@ export class AnalysisStore {
   }
 
   /** The newest ready analysis of this repository at exactly this commit, if any. */
-  findReadyByCommit(repoUrl: string, commitSha: string): string | null {
+  /**
+   * A finished analysis of this commit to reuse. Public analyses are shared; a private one only
+   * with its owner (`privateOwner`), and never offered for a public request.
+   */
+  findReadyByCommit(
+    repoUrl: string,
+    commitSha: string,
+    privateOwner: string | null = null,
+  ): string | null {
     const row = this.db
       .prepare(
         `SELECT a.id FROM analyses a JOIN jobs j ON j.analysis_id = a.id
           WHERE a.repo_url = ? AND a.commit_sha = ? AND j.stage = 'ready'
+            AND ${privateOwner ? 'a.is_private = 1 AND a.owner_user_id = ?' : 'a.is_private = 0'}
           ORDER BY a.created_at DESC LIMIT 1`,
       )
-      .get(repoUrl, commitSha) as { id: string } | undefined;
+      .get(...(privateOwner ? [repoUrl, commitSha, privateOwner] : [repoUrl, commitSha])) as
+      { id: string } | undefined;
     return row?.id ?? null;
   }
 

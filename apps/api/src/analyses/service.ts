@@ -86,7 +86,8 @@ export class AnalysisService {
     return ids.length;
   }
 
-  submit(input: AnalyzeRequest): string {
+  /** `privateOwner`: the user a private repository's analysis belongs to. */
+  submit(input: AnalyzeRequest, privateOwner: string | null = null): string {
     if (!this.options.gitAvailable) {
       throw new HttpError(
         503,
@@ -97,7 +98,7 @@ export class AnalysisService {
     const repo = parseGitHubUrl(input.url);
     const ref = input.ref && input.ref.trim() !== '' ? validateRef(input.ref) : null;
     const id = randomUUID();
-    this.store.create(id, repo, ref);
+    this.store.create(id, repo, ref, privateOwner);
     this.queue.enqueue(id);
     return id;
   }
@@ -107,8 +108,12 @@ export class AnalysisService {
    * already analyzed (and is ready), returns that analysis instead of repeating the work. Results
    * are deterministic per commit, so nothing is lost. When the lookup fails it just submits.
    */
-  async submitOrReuse(input: AnalyzeRequest): Promise<{ analysisId: string; reused: boolean }> {
-    if (!this.options.gitAvailable) return { analysisId: this.submit(input), reused: false };
+  async submitOrReuse(
+    input: AnalyzeRequest,
+    privateRepo: { userId: string; token: string } | null = null,
+  ): Promise<{ analysisId: string; reused: boolean }> {
+    const owner = privateRepo?.userId ?? null;
+    if (!this.options.gitAvailable) return { analysisId: this.submit(input, owner), reused: false };
     const repo = parseGitHubUrl(input.url);
     const ref = input.ref && input.ref.trim() !== '' ? validateRef(input.ref) : null;
     const { config } = this.options;
@@ -119,10 +124,11 @@ export class AnalysisService {
       ref,
       timeoutMs: Math.min(15_000, config.limits.cloneTimeoutMs),
       allowedProtocols: this.options.allowedProtocols,
+      token: privateRepo?.token ?? null,
     });
-    const existing = commit ? this.store.findReadyByCommit(repo.url, commit) : null;
+    const existing = commit ? this.store.findReadyByCommit(repo.url, commit, owner) : null;
     if (existing) return { analysisId: existing, reused: true };
-    return { analysisId: this.submit(input), reused: false };
+    return { analysisId: this.submit(input, owner), reused: false };
   }
 
   /**

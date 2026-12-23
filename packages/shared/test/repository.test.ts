@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AnalyzeRequestSchema,
+  parsePullRequestUrl,
   parseGitHubUrl,
   RepositoryInputValidationError,
   validateRef,
@@ -97,5 +98,34 @@ describe('AnalyzeRequestSchema', () => {
     expect(result.success).toBe(false);
     const paths = result.error!.issues.map((issue) => issue.path.join('.'));
     expect(paths).toEqual(expect.arrayContaining(['url', 'ref']));
+  });
+});
+
+describe('parsePullRequestUrl', () => {
+  it('accepts github.com pull request links, with or without a tab after them', () => {
+    expect(parsePullRequestUrl('https://github.com/expressjs/express/pull/5678')).toEqual({
+      owner: 'expressjs',
+      name: 'express',
+      number: 5678,
+    });
+    expect(parsePullRequestUrl('https://github.com/a/b/pull/1/files?diff=split#x')).toMatchObject({
+      number: 1,
+    });
+    expect(parsePullRequestUrl(' https://www.github.com/a/b.js/pull/2/ ')).toMatchObject({
+      name: 'b.js',
+    });
+  });
+  it('rejects other hosts, other pages and tricks', () => {
+    for (const bad of [
+      'http://github.com/a/b/pull/1',
+      'https://gitlab.com/a/b/pull/1',
+      'https://github.com.evil.io/a/b/pull/1',
+      'https://user@github.com/a/b/pull/1',
+      'https://github.com/a/b/issues/1',
+      'https://github.com/a/b/pull/x',
+      'https://github.com/a/../pull/1',
+      'not a url',
+    ])
+      expect(parsePullRequestUrl(bad)).toBeNull();
   });
 });

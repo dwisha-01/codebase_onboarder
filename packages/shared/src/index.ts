@@ -1,5 +1,7 @@
 export * from './schemas/common.js';
 export * from './schemas/auth.js';
+export * from './schemas/pull-request.js';
+export * from './pull-request.js';
 export * from './schemas/health.js';
 export * from './schemas/read.js';
 export * from './schemas/ask.js';

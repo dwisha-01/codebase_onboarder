@@ -45,7 +45,7 @@ import { buildInterview, type InterviewInput } from '../interview/interview.js';
 import { buildSearchTerms, escapeLike, matchingLines } from '../search/search.js';
 import { analysisDataDir } from './pipeline.js';
 
-interface AnalysisRow {
+export interface AnalysisRow {
   id: string;
   repo_url: string;
   owner: string;
@@ -106,7 +106,8 @@ export class AnalysisReadService {
    * 404 for unknown ids; 409 until scan, code-analysis and graph results are stored (from the
    * `chunking` stage on), and for failed analyses.
    */
-  private requireReady(id: string): AnalysisRow {
+  /** The analysis, or 404 / 409 when it doesn't exist or has no results yet. */
+  requireReady(id: string): AnalysisRow {
     const row = this.analysisRow(id);
     if (!row) throw new HttpError(404, 'analysis_not_found', 'No analysis with this id.');
     if (!graphDataAvailable(row.stage)) {

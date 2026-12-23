@@ -33,6 +33,8 @@ export interface CloneOptions {
   /** Transport protocols git may use. Production: https only. Tests add "file" for local fixtures. */
   allowedProtocols?: string[];
   sizeCheckIntervalMs?: number;
+  /** GitHub token for a private repository (sent as a header to github.com only). */
+  token?: string | null;
 }
 
 export interface CloneResult {
@@ -78,7 +80,10 @@ export function buildCloneArgs(
 }
 
 /** Environment that guarantees git never waits for input. */
-export function gitEnvironment(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function gitEnvironment(
+  base: NodeJS.ProcessEnv = process.env,
+  token?: string | null,
+): NodeJS.ProcessEnv {
   return {
     ...base,
     GIT_TERMINAL_PROMPT: '0',
@@ -86,6 +91,21 @@ export function gitEnvironment(base: NodeJS.ProcessEnv = process.env): NodeJS.Pr
     GIT_ASKPASS: '',
     SSH_ASKPASS: '',
     GIT_LFS_SKIP_SMUDGE: '1',
+    ...(token ? githubTokenConfig(token) : {}),
+  };
+}
+
+/**
+ * Passes a GitHub token to git as an Authorization header through GIT_CONFIG_* environment
+ * variables (git 2.31+): never on the command line, where other processes could read it, and
+ * scoped to https://github.com/ so git sends it nowhere else, not even after a redirect.
+ */
+export function githubTokenConfig(token: string): Record<string, string> {
+  const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
+  return {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+    GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
   };
 }
 
@@ -104,7 +124,7 @@ export function classifyCloneFailure(stderr: string, ref: string | null): CloneE
   ) {
     return new CloneError(
       'repository_not_found',
-      'Repository not found. Check the URL; private repositories are not supported.',
+      'Repository not found. Check the URL. If it is private, connect GitHub under Account settings and analyze it again.',
     );
   }
   if (
@@ -121,7 +141,7 @@ export function classifyCloneFailure(stderr: string, ref: string | null): CloneE
 const STOP_GRACE_MS = 5_000;
 
 export async function cloneRepository(options: CloneOptions): Promise<CloneResult> {
-  const env = gitEnvironment();
+  const env = gitEnvironment(process.env, options.token);
   const args = buildCloneArgs(
     options.url,
     options.ref,
@@ -276,12 +296,13 @@ export async function resolveRemoteCommit(options: {
   ref: string | null;
   timeoutMs: number;
   allowedProtocols?: string[];
+  token?: string | null;
 }): Promise<string | null> {
   try {
     const output = await runFile(
       options.gitBinary,
       buildLsRemoteArgs(options.url, options.ref, options.allowedProtocols),
-      { env: gitEnvironment(), timeoutMs: options.timeoutMs },
+      { env: gitEnvironment(process.env, options.token), timeoutMs: options.timeoutMs },
     );
     return pickRemoteCommit(output, options.ref);
   } catch {
