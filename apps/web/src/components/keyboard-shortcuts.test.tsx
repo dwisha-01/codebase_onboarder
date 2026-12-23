@@ -52,15 +52,11 @@ describe('keyboard shortcuts', () => {
     expect(screen.getByLabelText('url')).toHaveFocus();
   });
 
-  it('? opens a help dialog that lists the shortcuts', () => {
+  it('adds nothing to the page: no button and no help dialog', () => {
     setup();
     fireEvent.keyDown(window, { key: '?' });
-    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts', hidden: true });
-    expect(dialog).toHaveAttribute('open');
-    expect(dialog).toHaveTextContent('Focus the search or filter box');
-    expect(dialog).toHaveTextContent('Overview');
-    fireEvent.click(screen.getByRole('button', { name: 'Close', hidden: true }));
-    expect(dialog).not.toHaveAttribute('open');
+    expect(screen.queryByRole('dialog', { hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument();
   });
 });
 

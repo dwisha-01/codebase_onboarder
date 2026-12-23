@@ -388,8 +388,8 @@ Large files render 1,000 lines at first with a "Show more" button, and syntax hi
 
 **Design and keyboard.** Colors (light and dark), type, spacing, radius, shadows and motion are tokens in
 `apps/web/src/design/tokens.ts`; a test checks their contrast in both themes, and `e2e/a11y.spec.ts` runs axe on
-every screen. Tabs are grouped into Explore, Understand and Learn. Shortcuts: `/` focuses the page's search box,
-`g` then `o`/`f`/`s` (and `d`, `r`, `a`, `u`, `i`) switches tabs, `?` lists them all. Before/after screenshots
+every screen. Tabs are grouped into Explore, Understand and Learn. Shortcuts: `/` focuses the page's filter box,
+`g` then a letter switches tabs (`o` Overview, `f` Files, `d` Dependencies, `a` Ask...). Before/after screenshots
 at desktop, tablet and 375px: [docs/ui-polish.md](docs/ui-polish.md).
 
 ## Layout
