@@ -66,9 +66,24 @@ export function createFixtureRepo(files: FixtureFiles): FixtureRepo {
   return { dir, url: pathToFileURL(dir).href };
 }
 
+/** Error codes Windows gives while another process still has a file in the tree open. */
+const WINDOWS_LOCKED = new Set(['EBUSY', 'EPERM', 'ENOTEMPTY']);
+
+/**
+ * Deletes every temp directory made so far. On Windows a git helper of a clone that a test stopped
+ * on purpose (timeout, cancel) can keep the source repository open for a while after the clone has
+ * returned; such a directory is kept on the list and tried again at the next cleanup instead of
+ * failing a test that passed. Anything still locked at the end stays in the OS temp folder.
+ */
 export function cleanupFixtures(): void {
   for (const dir of tracked.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      if (process.platform !== 'win32' || !WINDOWS_LOCKED.has(code)) throw error;
+      tracked.push(dir);
+    }
   }
 }
 
