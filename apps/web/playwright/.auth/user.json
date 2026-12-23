@@ -2,10 +2,10 @@
   "cookies": [
     {
       "name": "onboarder_session",
-      "value": "290mtFkdrwLVFhEiMsRJ5yHWOlJGws4Y8mVUnyNuK-E",
+      "value": "0Wop4AM9FJ3dStwk68c6vfmB1GV0rLk9aYfR36wRlig",
       "domain": "127.0.0.1",
       "path": "/",
-      "expires": 1800547514.359209,
+      "expires": 1800596718.002979,
       "httpOnly": true,
       "secure": false,
       "sameSite": "Lax"

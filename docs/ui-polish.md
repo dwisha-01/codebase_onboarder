@@ -5,10 +5,10 @@ gained a `startHere` block (most-connected files and top endpoints) for the new 
 
 ## Design system
 
-**Look.** The palette borrows from survey maps:
+**Look.** The palette is "clean warm":
 
-- paper `#F6F7F4` with ink `#1A1E1C`;
-- one teal accent, `#0E6E5C` (`#5CC8B0` in dark mode, on graphite `#151816`);
+- a white page with sand surfaces `#FAF7F4` and warm ink `#1F1A17`;
+- one orange accent, `#C2410C` (`#FB923C` in dark mode, on warm dark `#1C1714`), with blue focus rings;
 - highlighter yellow `#F2C94C`, kept for marks such as "Start here" and highlighted lines.
 
 Type is IBM Plex Sans for the interface and Plex Mono for code paths. Both are self-hosted
