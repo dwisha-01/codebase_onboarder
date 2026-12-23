@@ -329,7 +329,9 @@ export interface ArchitectureInput {
 
 const MAX_LAYER_FILES = 50;
 
-export function buildArchitecture(input: ArchitectureInput): Omit<ArchitectureResponse, 'note'> {
+export function buildArchitecture(
+  input: ArchitectureInput,
+): Omit<ArchitectureResponse, 'note' | 'layerEdges'> {
   const layers = LAYERS.map((layer) => {
     const members = input.nodes.filter((n) => n.layer === layer);
     const evidence = [...new Set(members.map((n) => n.layerEvidence!).filter(Boolean))].slice(0, 5);

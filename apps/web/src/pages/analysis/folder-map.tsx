@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import { DiagramCanvas, DiagramExportBar } from '@/components/diagram-canvas';
 import { DetailsPanel } from '@/components/details-panel';
 import { FileLink } from '@/components/file-link';
-import { StaticNote } from '@/components/static-note';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,14 +46,15 @@ function EdgeImports({ id, edge, onClose }: { id: string; edge: ModuleEdge; onCl
   );
 }
 
-export function ModulesTab({ id }: { id: string }) {
+/** Folders as boxes with the imports between them; click a folder to see its files. */
+export function FolderMap({ id }: { id: string }) {
   const [level, setLevel] = useState(1);
   const [role, setRole] = useState<FileRole | 'all'>('app');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [edgeId, setEdgeId] = useState<string | null>(null);
   const repo = useRepoName(id);
   const modules = useModules(id, level, role);
-  const title = `${repo ?? 'Repository'}: module map (directory level ${level})`;
+  const title = `${repo ?? 'Repository'}: folder map (directory level ${level})`;
   const diagram = useMemo(
     () => (modules.data ? buildModuleDiagram(modules.data, expanded, title) : null),
     [modules.data, expanded, title],
@@ -71,7 +71,6 @@ export function ModulesTab({ id }: { id: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <StaticNote />
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="modules-level">Group by</Label>
@@ -127,7 +126,7 @@ export function ModulesTab({ id }: { id: string }) {
       </div>
 
       {modules.isPending && (
-        <LoadingBlock rows={8} label="Loading the module map" shape="diagram" />
+        <LoadingBlock rows={8} label="Loading the folder map" shape="diagram" />
       )}
       {modules.isError && (
         <ErrorState error={modules.error} onRetry={() => void modules.refetch()} />
@@ -136,10 +135,10 @@ export function ModulesTab({ id }: { id: string }) {
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-muted-foreground text-xs" aria-live="polite">
-              {formatNumber(modules.data.groups.length)} modules,{' '}
+              {formatNumber(modules.data.groups.length)} folders,{' '}
               {formatNumber(modules.data.totals.files)} files and{' '}
               {formatNumber(modules.data.totals.edges)} imports. Edge labels count file-to-file
-              imports between modules.
+              imports between folders.
             </p>
             <DiagramExportBar
               diagram={diagram}
@@ -162,7 +161,7 @@ export function ModulesTab({ id }: { id: string }) {
             <div className={edge ? 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]' : ''}>
               <DiagramCanvas
                 diagram={diagram}
-                ariaLabel="Module map: folders and the imports between them"
+                ariaLabel="Folder map: folders and the imports between them"
                 onNodeSelect={(node) => {
                   // Clicking a module expands or collapses it; files inside an expanded module do nothing.
                   const moduleId =
@@ -177,15 +176,15 @@ export function ModulesTab({ id }: { id: string }) {
             </div>
           )}
           <p className="text-muted-foreground text-xs">
-            Click a module to expand or collapse it. Click an edge (or Tab to it and press Enter) to
-            list the imports behind it.
+            Click a folder to show or hide its files. Click an edge (or Tab to it and press Enter)
+            to list the imports behind it.
           </p>
           <details className="text-sm">
             <summary className="cursor-pointer text-xs font-medium">
-              Modules and connections as a list
+              Folders and connections as a list
             </summary>
             <div className="mt-2 grid gap-4 sm:grid-cols-2">
-              <ul className="flex flex-col gap-1 text-xs" aria-label="Modules">
+              <ul className="flex flex-col gap-1 text-xs" aria-label="Folders">
                 {modules.data.groups.map((g) => (
                   <li key={g.id}>
                     <span className="font-mono">{g.id}</span>: {g.fileCount} files,{' '}
@@ -193,9 +192,9 @@ export function ModulesTab({ id }: { id: string }) {
                   </li>
                 ))}
               </ul>
-              <ul className="flex flex-col gap-1 text-xs" aria-label="Connections between modules">
+              <ul className="flex flex-col gap-1 text-xs" aria-label="Connections between folders">
                 {modules.data.edges.length === 0 && (
-                  <li className="text-muted-foreground">No imports between modules.</li>
+                  <li className="text-muted-foreground">No imports between folders.</li>
                 )}
                 {modules.data.edges.map((e) => (
                   <li

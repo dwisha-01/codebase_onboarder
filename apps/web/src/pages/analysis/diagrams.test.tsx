@@ -10,13 +10,17 @@ import {
   FILES,
   FLOW,
   GRAPH,
+  DEPENDENCIES,
   IMPACT,
+  LAYERED_ARCHITECTURE,
   MODULES,
 } from '@/test/fixtures';
 import { FlowTab } from './flow';
 import { GraphTab } from './graph';
 import { ImpactTab } from './impact';
-import { ModulesTab } from './modules';
+import { ArchitectureTab } from './architecture';
+import { DependenciesTab } from './dependencies';
+import { FolderMap } from './folder-map';
 import { ReportButton } from './report-button';
 
 function wrap(ui: React.ReactNode, path: string) {
@@ -37,6 +41,7 @@ const routes = {
   '/modules': MODULES,
   '/impact': IMPACT,
   '/architecture': ARCHITECTURE,
+  '/dependencies': DEPENDENCIES,
   '/symbols': {
     path: 'src/top.ts',
     language: 'TypeScript',
@@ -191,12 +196,12 @@ describe('FlowTab', () => {
   });
 });
 
-describe('ModulesTab', () => {
-  it('expands a module and lists the imports behind an edge', async () => {
+describe('FolderMap', () => {
+  it('expands a folder and lists the imports behind an edge', async () => {
     stub();
-    wrap(<ModulesTab id={ANALYSIS_ID} />, `/analysis/${ANALYSIS_ID}/modules`);
+    wrap(<FolderMap id={ANALYSIS_ID} />, `/analysis/${ANALYSIS_ID}/architecture?view=folders`);
     const canvas = await screen.findByRole('group', {
-      name: 'Module map: folders and the imports between them',
+      name: 'Folder map: folders and the imports between them',
     });
     expect(within(canvas).queryByText('f00.ts')).not.toBeInTheDocument();
     fireEvent.click(within(canvas).getByText('src'));
@@ -259,5 +264,85 @@ describe('ReportButton', () => {
     const anchor = click.mock.instances[0] as unknown as HTMLAnchorElement;
     expect(anchor.download).toBe('acme-app-report.md');
     click.mockRestore();
+  });
+});
+
+describe('ArchitectureTab', () => {
+  it("shows layers as a graph and lists a layer's files when clicked", async () => {
+    stub({ '/architecture': LAYERED_ARCHITECTURE });
+    wrap(<ArchitectureTab id={ANALYSIS_ID} />, `/analysis/${ANALYSIS_ID}/architecture`);
+    const canvas = await screen.findByRole('group', {
+      name: 'Layers: kinds of files and the imports between them',
+    });
+    expect(screen.getByRole('button', { name: 'Layers' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(canvas).getByText('Services'));
+    const panel = await screen.findByRole('complementary', { name: 'Services layer' });
+    expect(within(panel).getByRole('link', { name: 'src/services/notes.ts' })).toBeInTheDocument();
+    expect(within(panel).getByText(/Imported by/)).toHaveTextContent(
+      'Imported by Routes (3 times)',
+    );
+  });
+
+  it('switches to the folder graph, and starts there when no layers were found', async () => {
+    stub({ '/architecture': LAYERED_ARCHITECTURE });
+    const location = wrap(
+      <ArchitectureTab id={ANALYSIS_ID} />,
+      `/analysis/${ANALYSIS_ID}/architecture`,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Folders' }));
+    expect(
+      await screen.findByRole('group', {
+        name: 'Folder map: folders and the imports between them',
+      }),
+    ).toBeInTheDocument();
+    expect(location.history.at(-1)).toBe(`/analysis/${ANALYSIS_ID}/architecture?view=folders`);
+  });
+
+  it('opens on folders when the repository has no recognizable layers', async () => {
+    stub();
+    wrap(<ArchitectureTab id={ANALYSIS_ID} />, `/analysis/${ANALYSIS_ID}/architecture`);
+    expect(
+      await screen.findByRole('group', {
+        name: 'Folder map: folders and the imports between them',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Folders' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('DependenciesTab', () => {
+  const canvas = () =>
+    screen.findByRole('group', {
+      name: 'Packages: parts of the code and the packages they import',
+    });
+
+  it('draws code groups and the packages they import, built-in modules hidden at first', async () => {
+    stub();
+    wrap(<DependenciesTab id={ANALYSIS_ID} />, `/analysis/${ANALYSIS_ID}/dependencies`);
+    const graph = await canvas();
+    expect(within(graph).getByText('src/routes')).toBeInTheDocument();
+    expect(within(graph).getByText('express')).toBeInTheDocument();
+    expect(within(graph).queryByText('fs')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Built-in (1)' }));
+    expect(await within(graph).findByText('fs')).toBeInTheDocument();
+  });
+
+  it('shows where a package is declared and who uses it', async () => {
+    stub();
+    wrap(<DependenciesTab id={ANALYSIS_ID} />, `/analysis/${ANALYSIS_ID}/dependencies`);
+    fireEvent.click(within(await canvas()).getByText('express'));
+    const panel = await screen.findByRole('complementary', { name: 'Package express' });
+    expect(within(panel).getByRole('link', { name: 'package.json' })).toBeInTheDocument();
+    expect(within(panel).getByText(/\^4\.18\.0/)).toBeInTheDocument();
+    expect(within(panel).getByText('src/routes')).toBeInTheDocument();
+  });
+
+  it('finds a package by name', async () => {
+    stub();
+    wrap(<DependenciesTab id={ANALYSIS_ID} />, `/analysis/${ANALYSIS_ID}/dependencies`);
+    const graph = await canvas();
+    fireEvent.change(screen.getByLabelText('Find a package'), { target: { value: 'lod' } });
+    await waitFor(() => expect(within(graph).queryByText('express')).not.toBeInTheDocument());
+    expect(within(graph).getByText('lodash')).toBeInTheDocument();
   });
 });

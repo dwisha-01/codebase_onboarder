@@ -23,3 +23,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 playwright/.auth/
+
+# Session saved by the browser tests on each run
+apps/web/playwright/.auth/

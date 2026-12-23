@@ -38,6 +38,5 @@ export function analysisReadRouter(read: AnalysisReadService): Router {
   );
   registerRoute(router, apiContract.report, ({ params }) => read.report(params.id));
   registerRoute(router, apiContract.endpoints, ({ params }) => read.endpoints(params.id));
-  registerRoute(router, apiContract.search, ({ params, query }) => read.search(params.id, query));
   return router;
 }

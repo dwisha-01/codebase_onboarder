@@ -69,7 +69,6 @@ export async function runRetention(options: RetentionOptions): Promise<Retention
 /** Removes one analysis: its rows (foreign keys cascade), search indexes and retained files. */
 export async function deleteAnalysis(db: Db, config: Config, id: string): Promise<void> {
   db.transaction(() => {
-    db.prepare('DELETE FROM file_search WHERE analysis_id = ?').run(id);
     db.prepare('DELETE FROM chunk_search WHERE analysis_id = ?').run(id);
     db.prepare('DELETE FROM analyses WHERE id = ?').run(id);
   })();

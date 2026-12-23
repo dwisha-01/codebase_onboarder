@@ -1,5 +1,4 @@
 import {
-  Boxes,
   ExternalLink,
   FolderTree,
   GitBranch,
@@ -11,7 +10,6 @@ import {
   Network,
   Package,
   Route,
-  Search as SearchIcon,
   Target,
   Terminal,
   type LucideIcon,
@@ -42,11 +40,9 @@ const tab = <K extends string>(
 const FilesTab = tab(() => import('./files'), 'FilesTab');
 const DependenciesTab = tab(() => import('./dependencies'), 'DependenciesTab');
 const ArchitectureTab = tab(() => import('./architecture'), 'ArchitectureTab');
-const SearchTab = tab(() => import('./search'), 'SearchTab');
 const AskTab = tab(() => import('./ask'), 'AskTab');
 const GraphTab = tab(() => import('./graph'), 'GraphTab');
 const FlowTab = tab(() => import('./flow'), 'FlowTab');
-const ModulesTab = tab(() => import('./modules'), 'ModulesTab');
 const ImpactTab = tab(() => import('./impact'), 'ImpactTab');
 const PullRequestTab = tab(() => import('./pull-request'), 'PullRequestTab');
 const SetupTab = tab(() => import('./setup'), 'SetupTab');
@@ -59,11 +55,9 @@ const TAB_CONTENT: Partial<Record<TabId, (props: { id: string }) => ReactNode>> 
   files: FilesTab,
   dependencies: DependenciesTab,
   architecture: ArchitectureTab,
-  search: SearchTab,
   ask: AskTab,
   graph: GraphTab,
   flow: FlowTab,
-  modules: ModulesTab,
   impact: ImpactTab,
   'pull-request': PullRequestTab,
 };
@@ -114,12 +108,10 @@ function RepoHeader({ id }: { id: string }) {
 const TAB_ICON: Record<TabId, LucideIcon> = {
   overview: LayoutDashboard,
   files: FolderTree,
-  search: SearchIcon,
   dependencies: Package,
   architecture: Layers,
   graph: Network,
   flow: Route,
-  modules: Boxes,
   impact: Target,
   'pull-request': GitPullRequest,
   ask: MessageSquareText,
@@ -238,10 +230,10 @@ const FALLBACK_SHAPE: Partial<Record<TabId, LoadingShape>> = {
   overview: 'dashboard',
   graph: 'diagram',
   flow: 'diagram',
-  modules: 'diagram',
   impact: 'diagram',
   'pull-request': 'document',
-  architecture: 'document',
+  architecture: 'diagram',
+  dependencies: 'diagram',
   ask: 'chat',
   setup: 'document',
   interview: 'document',

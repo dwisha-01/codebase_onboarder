@@ -14,8 +14,6 @@ export type TabId =
   | 'architecture'
   | 'graph'
   | 'flow'
-  | 'modules'
-  | 'search'
   | 'impact'
   | 'pull-request'
   | 'ask';
@@ -58,23 +56,16 @@ export const ANALYSIS_TABS: readonly TabConfig[] = [
     availableFrom: GRAPH_DATA_STAGE,
   },
   {
-    id: 'search',
-    label: 'Search',
-    hint: 'Find text in any file',
-    group: 'explore',
-    availableFrom: GRAPH_DATA_STAGE,
-  },
-  {
     id: 'dependencies',
     label: 'Dependencies',
-    hint: 'Packages and imports it uses',
+    hint: 'Packages each part of the code uses',
     group: 'understand',
     availableFrom: GRAPH_DATA_STAGE,
   },
   {
     id: 'architecture',
     label: 'Architecture',
-    hint: 'How the folders are organized',
+    hint: 'Layers and folders, and how they connect',
     group: 'understand',
     availableFrom: GRAPH_DATA_STAGE,
   },
@@ -89,13 +80,6 @@ export const ANALYSIS_TABS: readonly TabConfig[] = [
     id: 'flow',
     label: 'Flow',
     hint: 'Follow the code from where it starts',
-    group: 'understand',
-    availableFrom: GRAPH_DATA_STAGE,
-  },
-  {
-    id: 'modules',
-    label: 'Modules',
-    hint: 'Folders and how they connect',
     group: 'understand',
     availableFrom: GRAPH_DATA_STAGE,
   },

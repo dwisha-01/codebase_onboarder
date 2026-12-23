@@ -57,8 +57,6 @@ import {
   OverviewResponseSchema,
   RecentAnalysesQuerySchema,
   RecentAnalysesResponseSchema,
-  SearchQuerySchema,
-  SearchResponseSchema,
 } from './schemas/read.js';
 import {
   AnalysisIdParamsSchema,
@@ -245,13 +243,6 @@ export const apiContract = {
     path: '/api/repositories/:id/endpoints',
     params: AnalysisIdParamsSchema,
     response: EndpointsResponseSchema,
-  }),
-  search: defineEndpoint({
-    method: 'GET',
-    path: '/api/repositories/:id/search',
-    params: AnalysisIdParamsSchema,
-    query: SearchQuerySchema,
-    response: SearchResponseSchema,
   }),
   flow: defineEndpoint({
     method: 'GET',

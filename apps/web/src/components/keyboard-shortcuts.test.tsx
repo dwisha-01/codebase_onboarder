@@ -23,8 +23,8 @@ describe('keyboard shortcuts', () => {
     fireEvent.keyDown(window, { key: 'f' });
     expect(location.history.at(-1)).toBe('/analysis/abc/files');
     fireEvent.keyDown(window, { key: 'g' });
-    fireEvent.keyDown(window, { key: 's' });
-    expect(location.history.at(-1)).toBe('/analysis/abc/search');
+    fireEvent.keyDown(window, { key: 'd' });
+    expect(location.history.at(-1)).toBe('/analysis/abc/dependencies');
     fireEvent.keyDown(window, { key: 'g' });
     fireEvent.keyDown(window, { key: 'o' });
     expect(location.history.at(-1)).toBe('/analysis/abc/overview');
@@ -40,10 +40,10 @@ describe('keyboard shortcuts', () => {
     expect(location.history).toEqual(['/analysis/abc/overview']);
   });
 
-  it('/ focuses the page search box, or opens Search when there is none', () => {
+  it('/ does nothing on a page without a search or filter box', () => {
     const location = setup('/analysis/abc/overview');
     fireEvent.keyDown(window, { key: '/' });
-    expect(location.history.at(-1)).toBe('/analysis/abc/search');
+    expect(location.history).toEqual(['/analysis/abc/overview']);
   });
 
   it('/ focuses a field marked as the page search', () => {

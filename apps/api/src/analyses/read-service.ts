@@ -27,10 +27,10 @@ import {
   type GraphResponse,
   type ImpactResponse,
   type OverviewResponse,
-  type SearchResponse,
 } from '@onboarder/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/database.js';
+import { groupOf } from '../graph/architecture.js';
 import { flowFrom } from '../graph/flow.js';
 import { impactOf } from '../graph/impact.js';
 import { buildModules } from '../graph/modules.js';
@@ -42,7 +42,6 @@ import type { RunSignal } from '../analysis/run-signals.js';
 import { buildReport, reportFilename } from '../report/report.js';
 import { buildSetupGuide } from '../setup/setup-guide.js';
 import { buildInterview, type InterviewInput } from '../interview/interview.js';
-import { buildSearchTerms, escapeLike, matchingLines } from '../search/search.js';
 import { analysisDataDir } from './pipeline.js';
 
 export interface AnalysisRow {
@@ -72,6 +71,8 @@ interface NodeRow {
 }
 
 const UNKNOWN_LIST_LIMIT = 200;
+/** Rows of the package usage list (group x package), most used first. */
+const USAGE_LIMIT = 2000;
 const INTERNAL_IMPORTS_LIMIT = 5000;
 
 const toSummary = (row: AnalysisRow): AnalysisSummary => ({
@@ -144,12 +145,12 @@ export class AnalysisReadService {
     return rows.map(toSummary);
   }
 
-  private architectureData(id: string): Omit<ArchitectureResponse, 'note'> {
+  private architectureData(id: string): Omit<ArchitectureResponse, 'note' | 'layerEdges'> {
     const row = this.db
       .prepare('SELECT data_json FROM architecture WHERE analysis_id = ?')
       .get(id) as { data_json: string } | undefined;
     return row
-      ? (JSON.parse(row.data_json) as Omit<ArchitectureResponse, 'note'>)
+      ? (JSON.parse(row.data_json) as Omit<ArchitectureResponse, 'note' | 'layerEdges'>)
       : { layers: [], groups: [], technologies: [], entryPoints: [] };
   }
 
@@ -560,7 +561,47 @@ export class AnalysisReadService {
       internalImportsTruncated: internalImports.length > INTERNAL_IMPORTS_LIMIT,
       unknown: unknown.slice(0, UNKNOWN_LIST_LIMIT),
       unknownTruncated: unknown.length > UNKNOWN_LIST_LIMIT,
+      usage: this.packageUsage(id),
     };
+  }
+
+  /** Imports of each package per code group (the same groups as the architecture folder map). */
+  private packageUsage(id: string): DependenciesResponse['usage'] {
+    const rows = this.db
+      .prepare(
+        `SELECT path, COALESCE(package_name, specifier) AS packageName, classification, COUNT(*) AS n
+           FROM imports WHERE analysis_id = ? AND classification <> 'internal'
+          GROUP BY path, 2, classification`,
+      )
+      .all(id) as {
+      path: string;
+      packageName: string;
+      classification: DependenciesResponse['usage'][number]['classification'];
+      n: number;
+    }[];
+    const usage = new Map<string, DependenciesResponse['usage'][number]>();
+    for (const row of rows) {
+      const group = groupOf(row.path);
+      const key = `${group}\u0000${row.classification}\u0000${row.packageName}`;
+      const entry = usage.get(key) ?? {
+        group,
+        packageName: row.packageName,
+        classification: row.classification,
+        imports: 0,
+        files: 0,
+      };
+      entry.imports += row.n;
+      entry.files += 1;
+      usage.set(key, entry);
+    }
+    return [...usage.values()]
+      .sort(
+        (a, b) =>
+          b.imports - a.imports ||
+          a.group.localeCompare(b.group) ||
+          a.packageName.localeCompare(b.packageName),
+      )
+      .slice(0, USAGE_LIMIT);
   }
 
   private nodes(id: string): NodeRow[] {
@@ -1220,7 +1261,19 @@ export class AnalysisReadService {
 
   architecture(id: string): ArchitectureResponse {
     this.requireReady(id);
-    return { note: STATIC_RELATIONSHIPS_NOTE, ...this.architectureData(id) };
+    // Computed when read (not stored), so analyses made before layer edges existed get them too.
+    const layerEdges = this.db
+      .prepare(
+        `SELECT s.layer AS source, t.layer AS target, COUNT(*) AS count
+           FROM graph_edges e
+           JOIN graph_nodes s ON s.analysis_id = e.analysis_id AND s.path = e.source
+           JOIN graph_nodes t ON t.analysis_id = e.analysis_id AND t.path = e.target
+          WHERE e.analysis_id = ? AND s.layer IS NOT NULL AND t.layer IS NOT NULL AND s.layer <> t.layer
+          GROUP BY s.layer, t.layer
+          ORDER BY count DESC, source, target`,
+      )
+      .all(id) as ArchitectureResponse['layerEdges'];
+    return { note: STATIC_RELATIONSHIPS_NOTE, ...this.architectureData(id), layerEdges };
   }
 
   endpoints(id: string): EndpointsResponse {
@@ -1233,64 +1286,6 @@ export class AnalysisReadService {
         )
         .all(id) as EndpointsResponse['endpoints'],
     };
-  }
-
-  search(
-    id: string,
-    query: { q: string; mode: 'all' | 'path' | 'content'; limit: number },
-  ): SearchResponse {
-    this.requireReady(id);
-    const raw = query.q.trim();
-    const fileInfo = new Map(
-      (
-        this.db.prepare('SELECT path, language, kind FROM files WHERE analysis_id = ?').all(id) as {
-          path: string;
-          language: string | null;
-          kind: FileKind;
-        }[]
-      ).map((r) => [r.path, { language: r.language, role: roleOf(r.path, r.kind) }]),
-    );
-    const describe = (p: string) => fileInfo.get(p) ?? { language: null, role: 'other' as const };
-
-    const pathMatches =
-      query.mode === 'content' || raw === ''
-        ? []
-        : (
-            this.db
-              .prepare(
-                `SELECT path FROM files WHERE analysis_id = ? AND path LIKE ? ESCAPE '\\' ORDER BY LENGTH(path), path LIMIT ?`,
-              )
-              .all(id, `%${escapeLike(raw)}%`, query.limit) as { path: string }[]
-          ).map((r) => ({ path: r.path, ...describe(r.path) }));
-
-    let message: string | null = null;
-    let contentMatches: SearchResponse['contentMatches'] = [];
-    if (query.mode !== 'path') {
-      const terms = buildSearchTerms(raw);
-      message = terms.message;
-      if (terms.match) {
-        const rows = this.db
-          .prepare(
-            `SELECT path, content, bm25(file_search) AS rank FROM file_search WHERE file_search MATCH ? AND analysis_id = ? ORDER BY rank LIMIT ?`,
-          )
-          .all(terms.match, id, query.limit) as { path: string; content: string; rank: number }[];
-        contentMatches = rows
-          .map((r) => ({
-            path: r.path,
-            ...describe(r.path),
-            score: -r.rank,
-            lines: matchingLines(r.content, terms.terms),
-          }))
-          .filter(
-            (m) =>
-              m.lines.length > 0 ||
-              terms.terms.some((t) => m.path.toLowerCase().includes(t.toLowerCase())),
-          );
-      }
-    }
-    if (!message && pathMatches.length === 0 && contentMatches.length === 0)
-      message = 'No matches.';
-    return { query: raw, pathMatches, contentMatches, message };
   }
 }
 

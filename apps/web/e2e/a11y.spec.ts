@@ -11,12 +11,10 @@ const screens = [
   ...[
     'overview',
     'files',
-    'search',
     'dependencies',
     'architecture',
     'graph',
     'flow',
-    'modules',
     'impact',
     'pull-request',
     'ask',

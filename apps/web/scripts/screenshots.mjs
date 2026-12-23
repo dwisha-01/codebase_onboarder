@@ -13,6 +13,8 @@ const pages = [
   { name: 'home', url: `${base}/`, ready: 'Understand a codebase' },
   { name: 'overview', url: `${demo}/overview`, ready: 'Technology' },
   { name: 'graph', url: `${demo}/graph`, ready: 'notes-service.ts' },
+  { name: 'architecture', url: `${demo}/architecture`, ready: 'Services' },
+  { name: 'dependencies', url: `${demo}/dependencies`, ready: 'express' },
   {
     name: 'ask',
     url: `${demo}/ask`,

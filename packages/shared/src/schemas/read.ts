@@ -241,6 +241,19 @@ export const DependenciesResponseSchema = z.object({
     }),
   ),
   unknownTruncated: z.boolean(),
+  /**
+   * Which part of the code (top-level folder, or app/package in a monorepo) imports which
+   * package: one row per group and package, for the dependency graph.
+   */
+  usage: z.array(
+    z.object({
+      group: z.string(),
+      packageName: z.string(),
+      classification: ImportClassificationSchema,
+      imports: z.number().int(),
+      files: z.number().int(),
+    }),
+  ),
 });
 export type DependenciesResponse = z.infer<typeof DependenciesResponseSchema>;
 
@@ -355,6 +368,10 @@ export const ArchitectureResponseSchema = z.object({
   ),
   technologies: z.array(TechnologySignalSchema),
   entryPoints: z.array(EntryPointSchema),
+  /** File-to-file imports between files of two different layers (e.g. routes -> services). */
+  layerEdges: z.array(
+    z.object({ source: z.string(), target: z.string(), count: z.number().int() }),
+  ),
 });
 export type ArchitectureResponse = z.infer<typeof ArchitectureResponseSchema>;
 
@@ -374,37 +391,3 @@ export const EndpointsResponseSchema = z.object({
   ),
 });
 export type EndpointsResponse = z.infer<typeof EndpointsResponseSchema>;
-
-// --- Search ----------------------------------------------------------------------------------------
-
-export const SearchQuerySchema = z.object({
-  q: z.string().min(1).max(200),
-  mode: z.enum(['all', 'path', 'content']).default('all'),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
-});
-
-export const SearchResponseSchema = z.object({
-  query: z.string(),
-  pathMatches: z.array(
-    z.object({ path: z.string(), language: z.string().nullable(), role: FileRoleSchema }),
-  ),
-  contentMatches: z.array(
-    z.object({
-      path: z.string(),
-      language: z.string().nullable(),
-      role: FileRoleSchema,
-      score: z.number(),
-      lines: z.array(
-        z.object({
-          line: z.number().int(),
-          text: z.string(),
-          /** [start, end) character offsets of matches within `text`. */
-          ranges: z.array(z.tuple([z.number().int(), z.number().int()])),
-        }),
-      ),
-    }),
-  ),
-  /** Explains empty results, e.g. a query too short for substring search. */
-  message: z.string().nullable(),
-});
-export type SearchResponse = z.infer<typeof SearchResponseSchema>;

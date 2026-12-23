@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOW, GRAPH, IMPACT, MODULES } from '@/test/fixtures';
+import { DEPENDENCIES, FLOW, GRAPH, IMPACT, LAYERED_ARCHITECTURE, MODULES } from '@/test/fixtures';
 import {
   buildClusterDiagram,
   buildFlowDiagram,
@@ -7,10 +7,14 @@ import {
   clusterGraph,
   buildGraphDiagram,
   buildImpactDiagram,
+  buildLayerDiagram,
   buildModuleDiagram,
+  buildPackageDiagram,
+  groupNodeId,
   impactLayers,
   MODULE_FILES_SHOWN,
   neighbours,
+  packageNodeId,
   truncationText,
   withoutIsolated,
 } from './diagram-views';
@@ -187,5 +191,85 @@ describe('clustering large graphs', () => {
     ]);
     expect(d.edges[0]).toMatchObject({ label: '1' });
     expect(CLUSTER_THRESHOLD).toBe(400);
+  });
+});
+
+describe('layer diagram', () => {
+  it('stacks layers in the direction imports point, with counts on edges', () => {
+    const d = buildLayerDiagram(LAYERED_ARCHITECTURE, 'layers');
+    const y = (id: string) => d.nodes.find((n) => n.id === id)!.y;
+    expect(d.direction).toBe('TB');
+    expect(y('routes')).toBeLessThan(y('services'));
+    expect(y('services')).toBeLessThan(y('models'));
+    expect(d.edges.map((e) => [e.id, e.label])).toEqual([
+      ['routes->services', '3'],
+      ['services->models', '1'],
+    ]);
+    expect(d.nodes.find((n) => n.id === 'routes')).toMatchObject({
+      label: 'Routes',
+      sublabel: '2 files',
+    });
+  });
+
+  it('highlights the selected layer and its neighbours and dims the rest', () => {
+    const d = buildLayerDiagram(LAYERED_ARCHITECTURE, 'layers', 'routes');
+    expect(Object.fromEntries(d.nodes.map((n) => [n.id, n.tone]))).toEqual({
+      routes: 'focus',
+      services: 'default',
+      models: 'dim',
+    });
+    expect(d.edges.map((e) => e.tone)).toEqual(['highlight', 'dim']);
+  });
+});
+
+describe('package diagram', () => {
+  const all = new Set(['third_party', 'standard_library', 'unknown'] as const);
+
+  it('puts code groups left and packages right, most imported first', () => {
+    const d = buildPackageDiagram(DEPENDENCIES.usage, 'p', { classes: all, limit: 10 });
+    const x = (id: string) => d.nodes.find((n) => n.id === id)!.x;
+    expect(x(groupNodeId('src'))).toBeLessThan(x(packageNodeId('third_party', 'express')));
+    expect(d.packagesShown).toBe(3);
+    expect(d.edges.find((e) => e.id === 'code:src/routes->pkg:third_party:express')?.label).toBe(
+      '2',
+    );
+  });
+
+  it('keeps only the top packages, the kinds asked for and the name searched', () => {
+    const top = buildPackageDiagram(DEPENDENCIES.usage, 'p', { classes: all, limit: 1 });
+    expect(top.nodes.filter((n) => n.id.startsWith('pkg:')).map((n) => n.label)).toEqual([
+      'express',
+    ]);
+    expect(top.packagesTotal).toBe(3);
+    // A group with no visible package is left out.
+    expect(top.nodes.some((n) => n.id === groupNodeId('src/services'))).toBe(false);
+
+    const thirdParty = buildPackageDiagram(DEPENDENCIES.usage, 'p', {
+      classes: new Set(['third_party']),
+      limit: 10,
+    });
+    expect(thirdParty.nodes.some((n) => n.label === 'fs')).toBe(false);
+
+    const found = buildPackageDiagram(DEPENDENCIES.usage, 'p', {
+      classes: all,
+      limit: 10,
+      filter: 'LOD',
+    });
+    expect(found.nodes.filter((n) => n.id.startsWith('pkg:')).map((n) => n.label)).toEqual([
+      'lodash',
+    ]);
+  });
+
+  it('highlights what a selected package is connected to', () => {
+    const d = buildPackageDiagram(DEPENDENCIES.usage, 'p', {
+      classes: all,
+      limit: 10,
+      selected: packageNodeId('third_party', 'lodash'),
+    });
+    const tone = (id: string) => d.nodes.find((n) => n.id === id)!.tone;
+    expect(tone(packageNodeId('third_party', 'lodash'))).toBe('focus');
+    expect(tone(groupNodeId('src/services'))).toBe('default');
+    expect(tone(groupNodeId('src/routes'))).toBe('dim');
+    expect(d.edges.filter((e) => e.tone === 'highlight')).toHaveLength(1);
   });
 });

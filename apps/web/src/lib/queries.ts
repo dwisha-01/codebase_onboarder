@@ -19,7 +19,6 @@ export const queryKeys = {
   fileContent: (id: string, path: string) => ['analysis', id, 'file', path] as const,
   dependencies: (id: string) => ['analysis', id, 'dependencies'] as const,
   architecture: (id: string) => ['analysis', id, 'architecture'] as const,
-  search: (id: string, q: string, mode: string) => ['analysis', id, 'search', mode, q] as const,
   askIndex: (id: string) => ['analysis', id, 'ask-index'] as const,
   graph: (id: string, query: object) => ['analysis', id, 'graph', query] as const,
   flow: (id: string, entry: string, depth: number) =>
@@ -150,16 +149,6 @@ export function useArchitecture(id: string) {
   return useQuery({
     queryKey: queryKeys.architecture(id),
     queryFn: ({ signal }) => api.architecture({ params: { id }, signal }),
-    ...stable,
-  });
-}
-
-export function useSearch(id: string, q: string, mode: 'all' | 'path' | 'content') {
-  return useQuery({
-    queryKey: queryKeys.search(id, q, mode),
-    queryFn: ({ signal }) => api.search({ params: { id }, query: { q, mode, limit: 50 }, signal }),
-    enabled: q.trim().length > 0,
-    placeholderData: keepPreviousData,
     ...stable,
   });
 }

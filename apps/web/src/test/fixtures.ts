@@ -4,6 +4,7 @@ import {
   STATIC_RELATIONSHIPS_NOTE,
   EXECUTION_FLOW_NOTE,
   type ArchitectureResponse,
+  type DependenciesResponse,
   type FilesResponse,
   type FlowResponse,
   type GraphResponse,
@@ -258,6 +259,99 @@ export const ARCHITECTURE: ArchitectureResponse = {
   groups: [],
   technologies: [],
   entryPoints: [{ path: 'src/main.ts', reasons: ['package.json main'] }],
+  layerEdges: [],
+};
+
+/** A repository with routes -> services -> models. */
+export const LAYERED_ARCHITECTURE: ArchitectureResponse = {
+  ...ARCHITECTURE,
+  layers: [
+    {
+      layer: 'routes',
+      fileCount: 2,
+      files: ['src/routes/notes.ts', 'src/routes/users.ts'],
+      evidence: ['in a "routes" folder'],
+    },
+    {
+      layer: 'services',
+      fileCount: 1,
+      files: ['src/services/notes.ts'],
+      evidence: ['in a "services" folder'],
+    },
+    {
+      layer: 'models',
+      fileCount: 1,
+      files: ['src/models/note.ts'],
+      evidence: ['in a "models" folder'],
+    },
+  ],
+  layerEdges: [
+    { source: 'routes', target: 'services', count: 3 },
+    { source: 'services', target: 'models', count: 1 },
+  ],
+};
+
+export const DEPENDENCIES: DependenciesResponse = {
+  note: STATIC_RELATIONSHIPS_NOTE,
+  totals: { internal: 4, third_party: 4, standard_library: 1 },
+  declared: [
+    {
+      manifest: 'package.json',
+      ecosystem: 'npm',
+      packageName: 'notes',
+      error: null,
+      dependencies: [
+        { name: 'express', version: '^4.18.0', scope: 'runtime' },
+        { name: 'lodash', version: '^4.17.0', scope: 'runtime' },
+      ],
+    },
+  ],
+  external: [
+    {
+      packageName: 'express',
+      classification: 'third_party',
+      importCount: 3,
+      fileCount: 3,
+      sampleFiles: ['src/main.ts', 'src/routes/notes.ts'],
+    },
+    {
+      packageName: 'lodash',
+      classification: 'third_party',
+      importCount: 1,
+      fileCount: 1,
+      sampleFiles: ['src/services/notes.ts'],
+    },
+    {
+      packageName: 'fs',
+      classification: 'standard_library',
+      importCount: 1,
+      fileCount: 1,
+      sampleFiles: ['src/main.ts'],
+    },
+  ],
+  internal: { imports: 4, edges: 4, filesWithImports: 3 },
+  internalImports: [],
+  internalImportsTruncated: false,
+  unknown: [],
+  unknownTruncated: false,
+  usage: [
+    {
+      group: 'src/routes',
+      packageName: 'express',
+      classification: 'third_party',
+      imports: 2,
+      files: 2,
+    },
+    { group: 'src', packageName: 'express', classification: 'third_party', imports: 1, files: 1 },
+    {
+      group: 'src/services',
+      packageName: 'lodash',
+      classification: 'third_party',
+      imports: 1,
+      files: 1,
+    },
+    { group: 'src', packageName: 'fs', classification: 'standard_library', imports: 1, files: 1 },
+  ],
 };
 
 export const FILES: FilesResponse = {

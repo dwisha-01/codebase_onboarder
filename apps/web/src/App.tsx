@@ -138,6 +138,15 @@ export function App() {
                   <Route path="/analysis/:id">
                     {(params) => <Redirect to={`/analysis/${params.id}/overview`} replace />}
                   </Route>
+                  {/* Sections that moved: Modules is the folder view of Architecture; Search was removed. */}
+                  <Route path="/analysis/:id/modules">
+                    {(params) => (
+                      <Redirect to={`/analysis/${params.id}/architecture?view=folders`} replace />
+                    )}
+                  </Route>
+                  <Route path="/analysis/:id/search">
+                    {(params) => <Redirect to={`/analysis/${params.id}/files`} replace />}
+                  </Route>
                   <Route path="/analysis/:id/:tab">
                     {(params) => <AnalysisLayout key={params.id} id={params.id} tab={params.tab} />}
                   </Route>

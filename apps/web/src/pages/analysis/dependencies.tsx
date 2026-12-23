@@ -1,6 +1,8 @@
 import { ArrowRight } from 'lucide-react';
 import type { DependenciesResponse } from '@onboarder/shared';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { DetailsPanel } from '@/components/details-panel';
+import { DiagramCanvas, DiagramExportBar } from '@/components/diagram-canvas';
 import { FileLink } from '@/components/file-link';
 import { StaticNote } from '@/components/static-note';
 import { EmptyState, ErrorState, LoadingBlock } from '@/components/states';
@@ -8,19 +10,23 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { formatNumber } from '@/lib/format';
-import { useDependencies } from '@/lib/queries';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import {
+  buildPackageDiagram,
+  PACKAGE_CLASS_LABEL,
+  packageNodeId,
+  type PackageClass,
+} from '@/lib/diagram-views';
+import { formatNumber, plural } from '@/lib/format';
+import { useDependencies, useRepoName } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const GROUPS_PER_PAGE = 40;
 type External = DependenciesResponse['external'][number];
 type Classification = Exclude<External['classification'], 'internal'>;
 
-const CLASS_LABEL: Record<Classification, string> = {
-  third_party: 'Third-party',
-  standard_library: 'Standard library',
-  unknown: 'Unknown',
-};
+const CLASS_LABEL: Record<Classification, string> = PACKAGE_CLASS_LABEL;
 
 function ClassBadge({ value }: { value: Classification }) {
   return (
@@ -29,6 +35,259 @@ function ClassBadge({ value }: { value: Classification }) {
     >
       {CLASS_LABEL[value]}
     </Badge>
+  );
+}
+
+const CLASS_HINT: Record<PackageClass, string> = {
+  third_party: 'Installed from a package registry',
+  standard_library: 'Comes with the language, nothing to install',
+  unknown: 'Matched no file in the repo and no declared package',
+};
+
+/** What the selected box is: one part of the code, or one package. */
+function PackageGraphDetails({
+  id,
+  data,
+  selected,
+  onClose,
+}: {
+  id: string;
+  data: DependenciesResponse;
+  selected: string;
+  onClose: () => void;
+}) {
+  if (selected.startsWith('code:')) {
+    const group = selected.slice('code:'.length);
+    const rows = data.usage.filter((u) => u.group === group && u.classification !== 'internal');
+    return (
+      <DetailsPanel
+        label={`Packages used by ${group}`}
+        title={<span className="font-mono">{group}</span>}
+        onClose={onClose}
+      >
+        <p className="text-muted-foreground text-xs">
+          Uses {plural(rows.length, 'package')} from{' '}
+          {plural(new Set(rows.map((r) => r.packageName)).size, 'name')}, most used first.
+        </p>
+        <ul className="flex flex-col gap-1 text-xs">
+          {rows.map((r) => (
+            <li key={`${r.classification}:${r.packageName}`} className="flex flex-wrap gap-x-2">
+              <span className="font-mono">{r.packageName}</span>
+              <span className="text-muted-foreground">
+                {PACKAGE_CLASS_LABEL[r.classification as PackageClass]} ·{' '}
+                {plural(r.imports, 'import')} in {plural(r.files, 'file')}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </DetailsPanel>
+    );
+  }
+  const pkg = data.external.find(
+    (e) => packageNodeId(e.classification, e.packageName) === selected,
+  );
+  if (!pkg) return null;
+  const classification = pkg.classification as PackageClass;
+  const declared = data.declared.flatMap((m) =>
+    m.dependencies
+      .filter((d) => d.name === pkg.packageName)
+      .map((d) => ({ manifest: m.manifest, version: d.version, scope: d.scope })),
+  );
+  const groups = data.usage.filter(
+    (u) => u.packageName === pkg.packageName && u.classification === pkg.classification,
+  );
+  return (
+    <DetailsPanel
+      label={`Package ${pkg.packageName}`}
+      title={<span className="font-mono break-all">{pkg.packageName}</span>}
+      subtitle={<ClassBadge value={classification} />}
+      onClose={onClose}
+    >
+      <p className="text-muted-foreground text-xs">
+        {CLASS_HINT[classification]}. Imported {plural(pkg.importCount, 'time')} in{' '}
+        {plural(pkg.fileCount, 'file')}.
+      </p>
+      {declared.length > 0 && (
+        <div className="flex flex-col gap-0.5 text-xs">
+          <span className="font-medium">Declared in</span>
+          {declared.map((d) => (
+            <span key={d.manifest}>
+              <FileLink analysisId={id} path={d.manifest} /> {d.version ?? 'any version'}
+              {d.scope !== 'runtime' && <span className="text-muted-foreground"> ({d.scope})</span>}
+            </span>
+          ))}
+        </div>
+      )}
+      {classification === 'third_party' && declared.length === 0 && (
+        <p className="text-xs">Not listed in any manifest the analysis found.</p>
+      )}
+      <div className="flex flex-col gap-0.5 text-xs">
+        <span className="font-medium">Used by</span>
+        {groups.map((g) => (
+          <span key={g.group}>
+            <span className="font-mono">{g.group}</span>{' '}
+            <span className="text-muted-foreground">
+              {plural(g.imports, 'import')} in {plural(g.files, 'file')}
+            </span>
+          </span>
+        ))}
+      </div>
+      <div className="flex flex-col gap-0.5 text-xs">
+        <span className="font-medium">For example in</span>
+        {pkg.sampleFiles.map((file) => (
+          <FileLink key={file} analysisId={id} path={file} />
+        ))}
+      </div>
+    </DetailsPanel>
+  );
+}
+
+const LIMITS = [15, 30, 60] as const;
+
+function PackageGraph({ id, data }: { id: string; data: DependenciesResponse }) {
+  const repo = useRepoName(id);
+  // Built-in modules (fs, path, os...) are on almost every file, so they start hidden.
+  const [classes, setClasses] = useState<Set<PackageClass>>(new Set(['third_party', 'unknown']));
+  const [limit, setLimit] = useState<number>(LIMITS[0]);
+  const [filter, setFilter] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const title = `${repo ?? 'Repository'}: packages used`;
+  const diagram = useMemo(
+    () => buildPackageDiagram(data.usage, title, { classes, limit, filter, selected }),
+    [data.usage, title, classes, limit, filter, selected],
+  );
+  const toggle = (value: PackageClass) => {
+    setSelected(null);
+    setClasses((current) => {
+      const next = new Set(current);
+      if (next.has(value)) next.delete(value);
+      else next.add(value);
+      return next;
+    });
+  };
+  const counts = useMemo(() => {
+    const names: Record<PackageClass, Set<string>> = {
+      third_party: new Set(),
+      standard_library: new Set(),
+      unknown: new Set(),
+    };
+    for (const u of data.usage)
+      if (u.classification !== 'internal') names[u.classification].add(u.packageName);
+    return names;
+  }, [data.usage]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium" id="package-kinds">
+            Show
+          </span>
+          <div className="flex flex-wrap gap-2" role="group" aria-labelledby="package-kinds">
+            {(Object.keys(PACKAGE_CLASS_LABEL) as PackageClass[]).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={classes.has(value) && counts[value].size > 0}
+                disabled={counts[value].size === 0}
+                onClick={() => toggle(value)}
+                className={cn(
+                  'h-9 rounded-full border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60',
+                  classes.has(value) && counts[value].size > 0
+                    ? 'bg-primary text-primary-foreground border-transparent'
+                    : 'text-muted-foreground',
+                )}
+              >
+                {PACKAGE_CLASS_LABEL[value]} ({formatNumber(counts[value].size)})
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="package-limit">Packages</Label>
+          <Select
+            id="package-limit"
+            value={String(limit)}
+            onChange={(e) => {
+              setLimit(Number(e.target.value));
+              setSelected(null);
+            }}
+          >
+            {LIMITS.map((n) => (
+              <option key={n} value={n}>
+                Top {n}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="package-filter">Find a package</Label>
+          <Input
+            id="package-filter"
+            type="search"
+            value={filter}
+            data-shortcut="search"
+            onChange={(e) => {
+              setFilter(e.target.value);
+              setSelected(null);
+            }}
+            placeholder="e.g. react"
+            className="w-48"
+          />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-muted-foreground text-xs" aria-live="polite">
+          {diagram.packagesTotal === 0
+            ? 'No packages match.'
+            : `Showing ${formatNumber(diagram.packagesShown)} of ${plural(diagram.packagesTotal, 'package')}, most used first. Left: parts of your code. Right: packages they import. Numbers count imports.`}
+        </p>
+        <DiagramExportBar
+          diagram={diagram}
+          repository={repo}
+          name="packages"
+          data={{
+            diagram: 'packages',
+            analysisId: id,
+            repository: repo,
+            note: data.note,
+            settings: { classes: [...classes], limit, filter },
+            nodes: diagram.nodes.map((n) => n.data ?? {}),
+            edges: diagram.edges.map((e) => ({ source: e.source, target: e.target, ...e.data })),
+          }}
+        />
+      </div>
+      {diagram.packagesTotal === 0 ? (
+        <EmptyState title="No packages to show">
+          {data.usage.length === 0
+            ? 'The code imports no packages, only its own files.'
+            : 'Turn on another kind above or clear the search.'}
+        </EmptyState>
+      ) : (
+        <div className={selected ? 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]' : ''}>
+          <DiagramCanvas
+            diagram={diagram}
+            ariaLabel="Packages: parts of the code and the packages they import"
+            selectedNodeId={selected}
+            onNodeSelect={(node) =>
+              setSelected((current) => (node && current !== node.id ? node.id : null))
+            }
+          />
+          {selected && (
+            <PackageGraphDetails
+              id={id}
+              data={data}
+              selected={selected}
+              onClose={() => setSelected(null)}
+            />
+          )}
+        </div>
+      )}
+      <p className="text-muted-foreground text-xs">
+        Click a package to see its version, where it is declared and who uses it. Click a part of
+        your code to list every package it uses.
+      </p>
+    </div>
   );
 }
 
@@ -340,17 +599,44 @@ function UnknownImports({ id, data }: { id: string; data: DependenciesResponse }
   );
 }
 
+/** A collapsed section for the detailed lists under the graph. */
+function More({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group rounded-xl border">
+      <summary className="cursor-pointer px-4 py-3 text-sm font-medium">{title}</summary>
+      <div className="border-t p-0 [&>div]:rounded-none [&>div]:border-0 [&>div]:shadow-none">
+        {children}
+      </div>
+    </details>
+  );
+}
+
 export function DependenciesTab({ id }: { id: string }) {
   const deps = useDependencies(id);
-  if (deps.isPending) return <LoadingBlock rows={10} label="Loading dependencies" />;
+  if (deps.isPending)
+    return <LoadingBlock rows={10} label="Loading dependencies" shape="diagram" />;
   if (deps.isError) return <ErrorState error={deps.error} onRetry={() => void deps.refetch()} />;
+  const data = deps.data;
   return (
     <div className="flex flex-col gap-4">
       <StaticNote />
-      <InternalImports id={id} data={deps.data} />
-      <ExternalPackages id={id} data={deps.data} />
-      <DeclaredPackages id={id} data={deps.data} />
-      <UnknownImports id={id} data={deps.data} />
+      <PackageGraph id={id} data={data} />
+      <div className="flex flex-col gap-2">
+        <More title={`All packages as a table (${formatNumber(data.external.length)})`}>
+          <ExternalPackages id={id} data={data} />
+        </More>
+        <More title={`Declared in manifests (${formatNumber(data.declared.length)})`}>
+          <DeclaredPackages id={id} data={data} />
+        </More>
+        {data.unknown.length > 0 && (
+          <More title={`Unknown imports (${formatNumber(data.unknown.length)})`}>
+            <UnknownImports id={id} data={data} />
+          </More>
+        )}
+        <More title={`Imports between your own files (${formatNumber(data.internal.imports)})`}>
+          <InternalImports id={id} data={data} />
+        </More>
+      </div>
     </div>
   );
 }

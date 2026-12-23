@@ -215,7 +215,6 @@ export class AnalysisStore {
       'graph_edges',
       'graph_cycles',
       'architecture',
-      'file_search',
       'chunk_search',
       'chunks',
       'ask_index',
@@ -231,7 +230,7 @@ export class AnalysisStore {
       nodes: (GraphNodeData & { group: string; layer: string | null; entryReasons: string[] })[];
       edges: GraphEdgeData[];
       cycles: string[][];
-      architecture: Omit<ArchitectureResponse, 'note'>;
+      architecture: Omit<ArchitectureResponse, 'note' | 'layerEdges'>;
     },
   ): void {
     const insertNode = this.db.prepare(
@@ -272,17 +271,6 @@ export class AnalysisStore {
       this.db
         .prepare(`INSERT INTO architecture (analysis_id, data_json) VALUES (?, ?)`)
         .run(id, JSON.stringify(graph.architecture));
-    })();
-  }
-
-  /** Replaces the search index rows of an analysis. */
-  saveSearchIndex(id: string, documents: { path: string; content: string }[]): void {
-    const insert = this.db.prepare(
-      `INSERT INTO file_search (path, content, analysis_id) VALUES (?, ?, ?)`,
-    );
-    this.db.transaction(() => {
-      this.db.prepare(`DELETE FROM file_search WHERE analysis_id = ?`).run(id);
-      for (const doc of documents) insert.run(doc.path, doc.content, id);
     })();
   }
 

@@ -397,4 +397,12 @@ export const migrations: Migration[] = [
       ALTER TABLE analyses ADD COLUMN owner_user_id TEXT;
     `,
   },
+  {
+    version: 10,
+    name: 'remove text search',
+    sql: `
+      -- The Search tab was removed; its trigram index held a second copy of every file.
+      DROP TABLE IF EXISTS file_search;
+    `,
+  },
 ];

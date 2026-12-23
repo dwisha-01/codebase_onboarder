@@ -13,9 +13,11 @@ proven runtime behavior.
   signals (scripts, Dockerfile commands, env keys), an "app only / all files" view.
 - **Files** with deep links (`?path=src/app.ts&line=12-20`), parse status, and the reason every omitted file was
   left out.
-- **Dependencies and architecture**: internal imports, packages by class, unknown imports, layers and directory
-  groups with evidence.
-- **Diagrams**: dependency graph, execution flow from an entry point, module map, change impact; export as JSON,
+- **Dependencies graph**: which part of the code imports which package (third-party, built-in, unknown), with each
+  package's declared version and users; the full tables stay one click away.
+- **Architecture graph**: layers (routes → services → models...) with the imports between them, or the folder map;
+  plus entry points and technologies with evidence.
+- **Diagrams**: dependency graph, execution flow from an entry point, layers, folders, packages, change impact; export as JSON,
   SVG or PNG; a downloadable Markdown report.
 - **Setup guide**: "get it running" steps built from the repository files without running anything: stack and
   package manager, runtime versions, install/run/build/test commands, env variables (from .env examples and from
@@ -30,7 +32,6 @@ proven runtime behavior.
 - **Symbol-level change impact**: select an exported symbol in the Files viewer to see every line that references
   it, direct and transitive dependents (depth 1-10), a safety hint (dependents, tests, entry point, HTTP endpoints)
   and an impact graph you can export. Follows renamed imports, default exports and re-export chains.
-- **Search**: path and full-text search (SQLite FTS5).
 - **Ask**: questions answered from repository evidence with numbered citations that open the cited lines, streamed,
   validated against the sources, with a fallback to plain excerpts when the model's answer cannot be checked.
 - **Runs anywhere**: Windows, macOS and Linux; local CPU models; Docker compose; a demo mode that works offline.
@@ -258,7 +259,7 @@ smoke test on Ubuntu, and builds and starts the Docker images.
 | GET    | `/api/repositories/:id/overview`                                          | Counts, languages, technologies, entry points, run signals, summary                                                                                                                              |
 | GET    | `/api/repositories/:id/files`                                             | File list with parse status, plus omitted files and reasons                                                                                                                                      |
 | GET    | `/api/repositories/:id/files/content?path=src/a.ts`                       | File text, capped at `FILE_VIEW_MAX_BYTES`, traversal-safe                                                                                                                                       |
-| GET    | `/api/repositories/:id/dependencies`                                      | Declared packages, external imports by package, unknown imports                                                                                                                                  |
+| GET    | `/api/repositories/:id/dependencies`                                      | Declared packages, imports by package and by code group, unknown imports                                                                                                                         |
 | GET    | `/api/repositories/:id/graph`                                             | File dependency graph; filters `directory`, `language`, `minFanIn`, `focus`+`depth`; caps `maxNodes`/`maxEdges` with `truncated: true`                                                           |
 | GET    | `/api/repositories/:id/impact?path=src/a.ts&maxDepth=3`                   | Files that import it, with distance and import chain (depth 1-10)                                                                                                                                |
 | GET    | `/api/repositories/:id/flow?entry=src/main.ts&depth=3`                    | Static import flow from one file: files by import step, edges marked tree / cross / back (cycle); type-only imports skipped                                                                      |
@@ -267,9 +268,8 @@ smoke test on Ubuntu, and builds and starts the Docker images.
 | GET    | `/api/repositories/:id/symbol-impact?path=src/a.ts&symbol=foo&maxDepth=3` | Symbol-level impact: references with lines, direct and transitive dependents (cycle-safe), re-exporting files, safety hint, known blind spots; `support: "file_only"` for lexical-only languages |
 | GET    | `/api/repositories/:id/symbols?path=src/a.ts`                             | Symbols of one file (name, kind, lines, exported, parent)                                                                                                                                        |
 | GET    | `/api/repositories/:id/report`                                            | Markdown report built from the stored analysis: `{ filename, markdown, generatedAt }`                                                                                                            |
-| GET    | `/api/repositories/:id/architecture`                                      | Layers, directory groups, technologies with evidence, entry points                                                                                                                               |
+| GET    | `/api/repositories/:id/architecture`                                      | Layers and imports between them, folders, technologies, entry points                                                                                                                             |
 | GET    | `/api/repositories/:id/endpoints`                                         | Detected HTTP endpoints                                                                                                                                                                          |
-| GET    | `/api/repositories/:id/search?q=...&mode=all`                             | Path search plus FTS5 content search with line numbers (`mode`: all, path, content)                                                                                                              |
 | GET    | `/api/repositories/:id/ask-index`                                         | Q&A index state: `pending`, `indexing`, `ready` or `unavailable` (with reason and fix command), chunk and vector counts                                                                          |
 | POST   | `/api/repositories/:id/ask`                                               | Body `{ "question": "...", "conversationId"?: "..." }` -> answer, sources, validation, steps, evidence and generation status                                                                     |
 | POST   | `/api/repositories/:id/ask/stream`                                        | Same as `/ask`, streamed as Server-Sent Events: `step`_, `sources`, `token`_, then `final` (or `error`)                                                                                          |
@@ -278,8 +278,8 @@ smoke test on Ubuntu, and builds and starts the Docker images.
 
 Stages: `queued -> cloning -> scanning -> analyzing -> graphing -> chunking -> embedding -> ready | failed`. Read endpoints return `409 analysis_not_ready` until graph data is stored (from `chunking` on), and
 every response about relationships includes `"note": "Detected static relationships, not runtime behavior."`
-The `graphing` stage stores the file graph (fan-in, fan-out, cycles, entry points), architecture signals and the
-FTS5 search index, so read APIs never recompute them. Type-only imports (TS `import type`, Python
+The `graphing` stage stores the file graph (fan-in, fan-out, cycles, entry points) and architecture signals, so
+read APIs never recompute them. Type-only imports (TS `import type`, Python
 `if TYPE_CHECKING:`) stay in the graph but are not counted as cycles. Each job shallow-clones into `DATA_DIR/tmp` (deleted when the job ends,
 whatever the outcome), scans with the limits from `.env`, keeps full text of source/doc/config files under
 `DATA_DIR/repos/<analysisId>/files`, and records why every other file was omitted.
@@ -362,12 +362,10 @@ Ollama) behind the `GenerationProvider` interface.
 | `/analysis/:id`                                 | Redirects to `/analysis/:id/overview`                                                                 |
 | `/analysis/:id/overview`                        | Dashboard: stat cards, language bar, technologies, and "Start here" (entry points, hubs, endpoints)   |
 | `/analysis/:id/files?path=src/a.ts&line=12-20`  | File tree and viewer; the deep link opens the file and highlights the lines                           |
-| `/analysis/:id/dependencies`                    | Internal imports (file:line → file), packages by class, manifests, unknown imports                    |
-| `/analysis/:id/architecture`                    | Directory groups, inferred layers, entry points and technologies, each with evidence files            |
-| `/analysis/:id/search?q=...`                    | Text search over paths and content (FTS5); not semantic search                                        |
+| `/analysis/:id/dependencies`                    | Graph of code groups → packages; package details; tables of packages, manifests and imports below     |
+| `/analysis/:id/architecture?view=layers`        | Layer graph (or `view=folders`: the folder map), entry points and technologies, with evidence files   |
 | `/analysis/:id/graph?focus=src/a.ts&depth=2`    | Dependency graph (React Flow): role/directory/language/fan-in filters, focus and depth, details panel |
 | `/analysis/:id/flow`                            | Static import flow from a detected entry point, by import step                                        |
-| `/analysis/:id/modules`                         | Module map: folders with import counts; expand a folder, click an edge to list its imports            |
 | `/analysis/:id/files?path=src/a.ts&symbol=foo`  | Files viewer with the symbol selected: its lines highlighted and its impact panel open                |
 | `/analysis/:id/impact?path=src/a.ts&symbol=foo` | Symbol impact graph: dependents in columns by distance, re-exporting files, JSON/SVG/PNG export       |
 | `/analysis/:id/impact?path=src/a.ts&depth=3`    | Files affected by changing a file, by distance, with each import chain                                |

@@ -9,12 +9,10 @@ describe('tab availability rules', () => {
     expect(ANALYSIS_TABS.map((t) => t.id)).toEqual([
       'overview',
       'files',
-      'search',
       'dependencies',
       'architecture',
       'graph',
       'flow',
-      'modules',
       'impact',
       'pull-request',
       'ask',
@@ -24,8 +22,6 @@ describe('tab availability rules', () => {
     expect(ANALYSIS_TABS.map((t) => t.group)).toEqual([
       'explore',
       'explore',
-      'explore',
-      'understand',
       'understand',
       'understand',
       'understand',
@@ -51,10 +47,8 @@ describe('tab availability rules', () => {
         'files',
         'dependencies',
         'architecture',
-        'search',
         'graph',
         'flow',
-        'modules',
         'impact',
       ]) {
         expect(tabAvailability(tab(id), stage)).toEqual({ state: 'available' });

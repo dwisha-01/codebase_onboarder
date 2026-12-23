@@ -10,7 +10,6 @@ import {
   ImpactResponseSchema,
   OverviewResponseSchema,
   RecentAnalysesResponseSchema,
-  SearchResponseSchema,
   STATIC_RELATIONSHIPS_NOTE,
 } from '@onboarder/shared';
 import request from 'supertest';
@@ -147,12 +146,10 @@ describe('Phase 5 additions', () => {
     await api().get(url('/overview?scope=everything')).expect(400);
   });
 
-  it('files and search results carry a role', async () => {
+  it('files carry a role', async () => {
     const files = FilesResponseSchema.parse((await api().get(url('/files'))).body);
     expect(files.files.find((f) => f.path === 'README.md')?.role).toBe('docs');
     expect(files.files.find((f) => f.path === 'src/main.ts')?.role).toBe('app');
-    const search = SearchResponseSchema.parse((await api().get(url('/search?q=Fixture'))).body);
-    expect(search.contentMatches.find((m) => m.path === 'README.md')?.role).toBe('docs');
   });
 
   it('dependencies list internal imports as source file:line -> target', async () => {
@@ -396,61 +393,11 @@ describe('GET /files and /files/content', () => {
   );
 });
 
-describe('GET /search', () => {
-  it('finds content with line numbers and match ranges, and paths', async () => {
-    const body = SearchResponseSchema.parse(
-      (await api().get(url('/search?q=bottom')).expect(200)).body,
-    );
-    expect(body.pathMatches.map((m) => m.path)).toEqual(['src/diamond/bottom.ts']);
-    const left = body.contentMatches.find((m) => m.path === 'src/diamond/left.ts')!;
-    expect(left.lines[0]).toEqual({
-      line: 1,
-      text: "import { bottom } from './bottom';",
-      ranges: [
-        [9, 15],
-        [26, 32],
-      ],
-    });
-  });
-
-  it.each([
-    '"',
-    '*',
-    ':',
-    'foo:bar',
-    '"unbalanced',
-    'NEAR(a b)',
-    'a OR b AND',
-    '-x',
-    '^col',
-    '()',
-    "'; DROP TABLE files; --",
-    '\\',
-    '%_%',
-    'content:bottom',
-    '"quoted"',
-  ])('handles special characters safely: %s', async (q) => {
-    const res = await api().get(url('/search')).query({ q });
-    expect(res.status).toBe(200);
-    SearchResponseSchema.parse(res.body);
-  });
-
-  it('matches special characters literally', async () => {
-    const body = SearchResponseSchema.parse(
-      (await api().get(url('/search')).query({ q: '"foo:bar * NEAR("' })).body,
-    );
-    expect(body.contentMatches.map((m) => m.path)).toEqual(['src/special.ts']);
-    const files = ctx.db
-      .prepare('SELECT COUNT(*) AS n FROM files WHERE analysis_id = ?')
-      .get(id) as { n: number };
-    expect(files.n).toBeGreaterThan(0); // the "DROP TABLE" query above changed nothing
-  });
-
-  it('explains queries too short for substring search', async () => {
-    const body = SearchResponseSchema.parse(
-      (await api().get(url('/search?q=ab&mode=content'))).body,
-    );
-    expect(body.message).toMatch(/at least 3 characters/);
+describe('removed text search', () => {
+  it('has no /search endpoint and no copy of file contents in the database', async () => {
+    await api().get(url('/search?q=bottom')).expect(404);
+    const table = ctx.db.prepare("SELECT name FROM sqlite_master WHERE name = 'file_search'").get();
+    expect(table).toBeUndefined();
   });
 });
 

@@ -55,9 +55,6 @@ export function KeyboardShortcuts() {
         if (field) {
           event.preventDefault();
           field.focus();
-        } else if (id) {
-          event.preventDefault();
-          navigate(`/analysis/${id}/search`);
         }
         return;
       }

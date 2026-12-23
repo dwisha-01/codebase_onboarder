@@ -351,7 +351,6 @@ describe('retention cleanup', () => {
     const count = (sql: string) => (ctx.db.prepare(sql).get(oldId) as { n: number }).n;
     expect(count('SELECT COUNT(*) AS n FROM chunks WHERE analysis_id = ?')).toBe(0);
     expect(count('SELECT COUNT(*) AS n FROM chunk_search WHERE analysis_id = ?')).toBe(0);
-    expect(count('SELECT COUNT(*) AS n FROM file_search WHERE analysis_id = ?')).toBe(0);
     expect(count('SELECT COUNT(*) AS n FROM files WHERE analysis_id = ?')).toBe(0);
     expect(fs.existsSync(analysisDataDir(ctx.config, oldId))).toBe(false);
     // The kept analysis shares identical chunks, so their vectors stay; the running job is untouched.

@@ -112,13 +112,16 @@ function FileNode({ data, selected }: NodeProps<Node<FileNodeData>>) {
 const nodeTypes = { file: FileNode };
 const FIT_OPTIONS = { padding: 0.12, maxZoom: 1.2 };
 
-/** Re-fits the viewport when the layout changes (new filters), but not when only the selection changes. */
-function FitOnLayoutChange({ layoutKey }: { layoutKey: string }) {
+/**
+ * Re-fits the viewport when the layout changes (new filters) or the canvas gets much narrower or
+ * wider (a details panel opens beside it), but not when only the selection changes.
+ */
+function FitOnLayoutChange({ layoutKey, widthBucket }: { layoutKey: string; widthBucket: number }) {
   const { fitView } = useReactFlow();
   useEffect(() => {
     const frame = requestAnimationFrame(() => void fitView(FIT_OPTIONS));
     return () => cancelAnimationFrame(frame);
-  }, [layoutKey, fitView]);
+  }, [layoutKey, widthBucket, fitView]);
   return null;
 }
 
@@ -145,6 +148,15 @@ export function DiagramCanvas({
   const palette = PALETTES[theme];
   const byId = useMemo(() => new Map(diagram.nodes.map((n) => [n.id, n])), [diagram]);
   const wrapper = useRef<HTMLDivElement>(null);
+  // Width in steps of 80px, so the diagram re-centers when a details panel opens beside it.
+  const [widthBucket, setWidthBucket] = useState(0);
+  useEffect(() => {
+    const element = wrapper.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setWidthBucket(Math.round(element.clientWidth / 80)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   // Zoomed out, labels are counter-scaled so they keep a readable size on screen; secondary
   // text is hidden. Set directly on the element, so zooming does not re-render React.
   const setZoom = (zoom: number) => {
@@ -278,10 +290,11 @@ export function DiagramCanvas({
           'node.a11yDescription.default': 'Press Enter to select this file and show its details.',
         }}
       >
-        <FitOnLayoutChange layoutKey={layoutKey(diagram)} />
+        <FitOnLayoutChange layoutKey={layoutKey(diagram)} widthBucket={widthBucket} />
         <Background gap={18} size={1} color={palette.grid} />
         <Controls showInteractive={false} aria-label="Zoom controls" />
-        {diagram.nodes.length <= 400 && (
+        {/* A minimap only helps when the diagram is bigger than the screen; on small ones it covers boxes. */}
+        {diagram.nodes.length > 12 && diagram.nodes.length <= 400 && (
           <MiniMap
             pannable
             zoomable

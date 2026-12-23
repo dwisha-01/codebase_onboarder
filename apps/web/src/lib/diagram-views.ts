@@ -1,6 +1,8 @@
 import {
   EXECUTION_FLOW_NOTE,
   STATIC_RELATIONSHIPS_NOTE,
+  type ArchitectureResponse,
+  type DependenciesResponse,
   type FlowResponse,
   type GraphResponse,
   type ImpactResponse,
@@ -527,5 +529,176 @@ export function buildSymbolImpactDiagram(impact: SymbolImpactResponse, title: st
     direction: 'LR',
     nodes: layoutInLayers(nodes, edges),
     edges,
+  };
+}
+
+// --- Architecture layers --------------------------------------------------------------------------
+
+export const LAYER_LABEL: Record<string, string> = {
+  routes: 'Routes',
+  controllers: 'Controllers / handlers',
+  services: 'Services',
+  models: 'Models / data',
+  ui: 'UI',
+  middleware: 'Middleware',
+  config: 'Configuration code',
+  utilities: 'Utilities',
+  tests: 'Tests',
+};
+
+/** Layers as boxes, top to bottom in the direction imports point (routes above services above models). */
+export function buildLayerDiagram(
+  architecture: Pick<ArchitectureResponse, 'layers' | 'layerEdges'>,
+  title: string,
+  selected: string | null = null,
+): Diagram {
+  const connected = new Set<string>();
+  if (selected) {
+    connected.add(selected);
+    for (const e of architecture.layerEdges) {
+      if (e.source === selected) connected.add(e.target);
+      if (e.target === selected) connected.add(e.source);
+    }
+  }
+  const nodes: UnplacedNode[] = architecture.layers.map((l) => ({
+    id: l.layer,
+    label: LAYER_LABEL[l.layer] ?? l.layer,
+    sublabel: plural(l.fileCount, 'file'),
+    tone: selected === l.layer ? 'focus' : selected && !connected.has(l.layer) ? 'dim' : 'default',
+    data: { layer: l.layer },
+  }));
+  const edges: DiagramEdge[] = architecture.layerEdges.map((e) => ({
+    id: `${e.source}->${e.target}`,
+    source: e.source,
+    target: e.target,
+    label: formatNumber(e.count),
+    tone: !selected
+      ? 'default'
+      : e.source === selected || e.target === selected
+        ? 'highlight'
+        : 'dim',
+    data: { count: e.count },
+  }));
+  return {
+    title,
+    note: STATIC_RELATIONSHIPS_NOTE,
+    direction: 'TB',
+    nodes: layoutWithDagre(nodes, edges, { direction: 'TB', rankSep: 80, nodeSep: 40 }),
+    edges,
+  };
+}
+
+// --- Package dependencies -------------------------------------------------------------------------
+
+export type PackageClass = 'third_party' | 'standard_library' | 'unknown';
+
+export const PACKAGE_CLASS_LABEL: Record<PackageClass, string> = {
+  third_party: 'Third-party',
+  standard_library: 'Built-in',
+  unknown: 'Unknown',
+};
+
+const PACKAGE_TONE: Record<PackageClass, NodeTone> = {
+  third_party: 'related',
+  standard_library: 'default',
+  unknown: 'target',
+};
+
+export const packageNodeId = (classification: string, name: string) =>
+  `pkg:${classification}:${name}`;
+export const groupNodeId = (group: string) => `code:${group}`;
+
+export interface PackageGraphOptions {
+  classes: ReadonlySet<PackageClass>;
+  /** Show at most this many packages, the most imported first. */
+  limit: number;
+  /** Case-insensitive part of a package name. */
+  filter?: string;
+  selected?: string | null;
+}
+
+/**
+ * Two columns: the parts of the code (left) and the packages they import (right). Each edge is
+ * one group using one package, labelled with its number of imports.
+ */
+export function buildPackageDiagram(
+  usage: DependenciesResponse['usage'],
+  title: string,
+  options: PackageGraphOptions,
+): Diagram & { packagesShown: number; packagesTotal: number } {
+  const needle = options.filter?.trim().toLowerCase() ?? '';
+  const rows = usage.filter(
+    (u) =>
+      u.classification !== 'internal' &&
+      options.classes.has(u.classification) &&
+      (!needle || u.packageName.toLowerCase().includes(needle)),
+  );
+  const totals = new Map<string, { name: string; classification: PackageClass; imports: number }>();
+  for (const u of rows) {
+    const id = packageNodeId(u.classification, u.packageName);
+    const t = totals.get(id) ?? {
+      name: u.packageName,
+      classification: u.classification as PackageClass,
+      imports: 0,
+    };
+    t.imports += u.imports;
+    totals.set(id, t);
+  }
+  const ranked = [...totals.entries()].sort(
+    (a, b) => b[1].imports - a[1].imports || a[1].name.localeCompare(b[1].name),
+  );
+  const shown = new Map(ranked.slice(0, options.limit));
+  const visible = rows.filter((u) => shown.has(packageNodeId(u.classification, u.packageName)));
+
+  const groups = new Map<string, number>();
+  for (const u of visible) groups.set(u.group, (groups.get(u.group) ?? 0) + u.imports);
+
+  const selected = options.selected ?? null;
+  const connected = new Set<string>();
+  const edges: DiagramEdge[] = visible.map((u) => {
+    const source = groupNodeId(u.group);
+    const target = packageNodeId(u.classification, u.packageName);
+    const touches = selected === source || selected === target;
+    if (touches) connected.add(source).add(target);
+    return {
+      id: `${source}->${target}`,
+      source,
+      target,
+      label: formatNumber(u.imports),
+      tone: !selected ? 'default' : touches ? 'highlight' : 'dim',
+      data: { imports: u.imports, files: u.files },
+    };
+  });
+  const toneFor = (id: string, base: NodeTone): NodeTone =>
+    !selected ? base : id === selected ? 'focus' : connected.has(id) ? base : 'dim';
+
+  const nodes = [
+    ...[...groups.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([group, imports]) => ({
+        id: groupNodeId(group),
+        label: group,
+        sublabel: `your code · ${plural(imports, 'import')}`,
+        tone: toneFor(groupNodeId(group), 'default'),
+        layer: 0,
+        data: { group },
+      })),
+    ...[...shown.entries()].map(([id, p]) => ({
+      id,
+      label: p.name,
+      sublabel: `${PACKAGE_CLASS_LABEL[p.classification]} · ${plural(p.imports, 'import')}`,
+      tone: toneFor(id, PACKAGE_TONE[p.classification]),
+      layer: 1,
+      data: { packageName: p.name, classification: p.classification },
+    })),
+  ];
+  return {
+    title,
+    note: STATIC_RELATIONSHIPS_NOTE,
+    direction: 'LR',
+    nodes: layoutInLayers(nodes, edges, { columnGap: 220, rowGap: 12, maxRows: 40 }),
+    edges,
+    packagesShown: shown.size,
+    packagesTotal: totals.size,
   };
 }

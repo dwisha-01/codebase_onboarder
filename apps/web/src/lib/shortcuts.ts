@@ -4,7 +4,6 @@ import type { TabId } from './tabs';
 export const GO_TO_TAB: { key: string; tab: TabId; label: string }[] = [
   { key: 'o', tab: 'overview', label: 'Overview' },
   { key: 'f', tab: 'files', label: 'Files' },
-  { key: 's', tab: 'search', label: 'Search' },
   { key: 'd', tab: 'dependencies', label: 'Dependencies' },
   { key: 'r', tab: 'graph', label: 'Graph' },
   { key: 'p', tab: 'pull-request', label: 'Pull request' },

@@ -40,15 +40,29 @@ test('files deep link opens the file and highlights the lines', async ({ page })
   expect(errors).toEqual([]);
 });
 
-test('search finds code and opens the result in the Files tab', async ({ page }) => {
+test('architecture and dependencies are graphs you can click', async ({ page }) => {
   const errors = watchErrors(page);
+  await page.goto(`${demo}/architecture`);
+  const layers = page.getByRole('group', {
+    name: 'Layers: kinds of files and the imports between them',
+  });
+  await expect(layers.getByText('Services', { exact: true })).toBeVisible();
+  await layers.getByText('Services', { exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Services layer' })).toBeVisible();
+
+  await page.goto(`${demo}/dependencies`);
+  const packages = page.getByRole('group', {
+    name: 'Packages: parts of the code and the packages they import',
+  });
+  await expect(packages.getByText('express', { exact: true })).toBeVisible();
+  await packages.getByText('express', { exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Package express' })).toBeVisible();
+
+  // Old links still work.
+  await page.goto(`${demo}/modules`);
+  await expect(page).toHaveURL(/\/architecture\?view=folders$/);
   await page.goto(`${demo}/search`);
-  await page.getByLabel('Search', { exact: true }).fill('NotesService');
-  await expect(
-    page.getByRole('listbox', { name: 'Search results' }).getByRole('option').first(),
-  ).toBeVisible();
-  await page.getByLabel('Search', { exact: true }).press('Enter');
-  await expect(page).toHaveURL(/\/files\?path=/);
+  await expect(page).toHaveURL(/\/files$/);
   expect(errors).toEqual([]);
 });
 

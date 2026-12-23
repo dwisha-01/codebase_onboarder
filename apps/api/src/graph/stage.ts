@@ -136,14 +136,5 @@ export async function runGraphingStage(
   const architecture = buildArchitecture({ nodes, edges: graph.edges, technologies, entryPoints });
   store.saveGraph(id, { nodes, edges: graph.edges, cycles: graph.cycles, architecture });
 
-  // Search index over every retained file (source, docs, config, manifests).
-  const documents: { path: string; content: string }[] = [];
-  for (const file of scanFiles) {
-    input.signal?.throwIfAborted();
-    if (file.textRetained)
-      documents.push({ path: file.path, content: await input.readText(file.path) });
-  }
-  store.saveSearchIndex(id, documents);
-
   return { nodes: nodes.length, edges: graph.edges.length, cycles: graph.cycles.length };
 }
