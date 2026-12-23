@@ -51,7 +51,7 @@ importers:
         specifier: 5.3.0
         version: 5.3.0
       nodemailer:
-        specifier: ^11.1.0
+        specifier: 11.1.0
         version: 11.1.0
       pino:
         specifier: 10.4.0

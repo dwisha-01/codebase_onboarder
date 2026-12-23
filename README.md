@@ -234,6 +234,7 @@ Each of these has a test (`apps/api/test/hardening.test.ts`, `analysis-cache.tes
 | `pnpm dev`                                                  | API (tsx watch) and web (Vite) together                                                     |
 | `pnpm dev:lan`                                              | Same, with the web dev server reachable from your local network                             |
 | `pnpm check`                                                | typecheck + lint + format check + tests (what CI runs)                                      |
+| `pnpm lockfile:check`                                       | Fails when `pnpm-lock.yaml` doesn't match the package.json files (part of `pnpm check`)     |
 | `pnpm typecheck` / `pnpm lint` / `pnpm test`                | The parts of `check` on their own                                                           |
 | `pnpm test:e2e`                                             | Builds the web app, runs the Playwright smoke and axe accessibility tests against demo mode |
 | `pnpm models:download [embedding\|generation]`              | Downloads the configured models into `MODEL_CACHE_DIR`                                      |
