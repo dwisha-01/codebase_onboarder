@@ -1,24 +1,18 @@
+import { useMutation } from '@tanstack/react-query';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { PASSWORD_MIN_LENGTH } from '@onboarder/shared';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
+import { GitHubMark } from '@/components/github-mark';
 import { LogoMark } from '@/components/logo';
 import { RepoMapIllustration } from '@/components/repo-map-illustration';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { API_BASE_URL } from '@/lib/api';
-import { safeNext, useLogin, useMe, useSignup } from '@/lib/auth';
+import { API_BASE_URL, api } from '@/lib/api';
+import { safeNext, useLogin, useMe, useResetPassword, useSignup } from '@/lib/auth';
 import { useDocumentTitle } from '@/lib/document-title';
 import { describeError } from '@/lib/errors';
-
-function GitHubMark() {
-  return (
-    <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true" fill="currentColor">
-      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
-    </svg>
-  );
-}
 
 function useNext(): string {
   return safeNext(new URLSearchParams(useSearch()).get('next'));
@@ -168,7 +162,15 @@ export function LoginPage() {
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={passwordId}>Password</Label>
+          <div className="flex items-baseline justify-between gap-2">
+            <Label htmlFor={passwordId}>Password</Label>
+            <Link
+              href="/forgot-password"
+              className="text-link text-sm underline-offset-2 hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <PasswordInput
             id={passwordId}
             value={password}
@@ -285,6 +287,141 @@ export function SignupPage() {
           Log in
         </Link>
       </p>
+    </AuthFrame>
+  );
+}
+
+export function ForgotPasswordPage() {
+  useDocumentTitle('Forgot password');
+  const [email, setEmail] = useState('');
+  const emailId = useId();
+  const forgot = useMutation({
+    mutationFn: (value: string) => api.forgotPassword({ body: { email: value } }),
+  });
+  return (
+    <AuthFrame
+      title="Forgot your password?"
+      intro="Enter the email you signed up with and we’ll send you a link to choose a new one."
+    >
+      {forgot.isSuccess ? (
+        <div
+          role="status"
+          className="border-success/40 bg-success-soft text-success-strong flex flex-col gap-1 rounded-lg border px-4 py-3 text-sm"
+        >
+          <p className="font-medium">Check your email</p>
+          <p>
+            If an account uses {email}, a reset link is on its way. It works once, for an hour. Not
+            there after a few minutes? Look in spam, or try again.
+          </p>
+        </div>
+      ) : (
+        <form
+          className="flex flex-col gap-4"
+          aria-label="Send a reset link"
+          onSubmit={(e) => {
+            e.preventDefault();
+            forgot.mutate(email);
+          }}
+        >
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={emailId}>Email</Label>
+            <Input
+              id={emailId}
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              required
+              autoFocus
+              className="h-11"
+            />
+          </div>
+          {forgot.isError && <FormError>{describeError(forgot.error).message}</FormError>}
+          <Button type="submit" size="lg" disabled={forgot.isPending}>
+            {forgot.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+            Send reset link
+          </Button>
+        </form>
+      )}
+      <p className="text-muted-foreground text-sm">
+        Remembered it?{' '}
+        <Link href="/login" className="text-link font-medium underline-offset-2 hover:underline">
+          Back to log in
+        </Link>
+      </p>
+    </AuthFrame>
+  );
+}
+
+export function ResetPasswordPage() {
+  useDocumentTitle('Choose a new password');
+  const token = new URLSearchParams(useSearch()).get('token') ?? '';
+  const [, navigate] = useLocation();
+  const reset = useResetPassword();
+  const [password, setPassword] = useState('');
+  const [tried, setTried] = useState(false);
+  const passwordId = useId();
+  const tooShort = password.length < PASSWORD_MIN_LENGTH;
+
+  if (!token)
+    return (
+      <AuthFrame
+        title="This link is incomplete"
+        intro="Open the link from the email again, or ask for a new one."
+      >
+        <Button asChild size="lg">
+          <Link href="/forgot-password">Send a new reset link</Link>
+        </Button>
+      </AuthFrame>
+    );
+
+  return (
+    <AuthFrame
+      title="Choose a new password"
+      intro="After this you’re signed in, and every other device is signed out."
+    >
+      <form
+        className="flex flex-col gap-4"
+        aria-label="Choose a new password"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setTried(true);
+          if (tooShort) return;
+          reset.mutate({ token, password }, { onSuccess: () => navigate('/', { replace: true }) });
+        }}
+      >
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={passwordId}>New password</Label>
+          <PasswordInput
+            id={passwordId}
+            value={password}
+            onChange={setPassword}
+            autoComplete="new-password"
+            invalid={tried && tooShort}
+            describedBy={`${passwordId}-hint`}
+          />
+          <p
+            id={`${passwordId}-hint`}
+            className={
+              tried && tooShort ? 'text-destructive text-sm' : 'text-muted-foreground text-sm'
+            }
+          >
+            At least {PASSWORD_MIN_LENGTH} characters.
+          </p>
+        </div>
+        {reset.isError && (
+          <FormError>
+            {describeError(reset.error).message}{' '}
+            <Link href="/forgot-password" className="font-medium underline">
+              Send a new link
+            </Link>
+          </FormError>
+        )}
+        <Button type="submit" size="lg" disabled={reset.isPending}>
+          {reset.isPending && <Loader2 className="animate-spin" aria-hidden="true" />}
+          Save new password
+        </Button>
+      </form>
     </AuthFrame>
   );
 }

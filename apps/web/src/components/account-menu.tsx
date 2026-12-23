@@ -1,4 +1,4 @@
-import { Activity, LogOut } from 'lucide-react';
+import { Activity, LogOut, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useLogout, useMe } from '@/lib/auth';
@@ -72,6 +72,9 @@ export function AccountMenu() {
             </p>
           </div>
           <div className="flex flex-col pt-1.5">
+            <Link href="/settings" role="menuitem" className={item} onClick={() => setOpen(false)}>
+              <Settings className="size-4" aria-hidden="true" /> Account settings
+            </Link>
             <Link href="/system" role="menuitem" className={item} onClick={() => setOpen(false)}>
               <Activity className="size-4" aria-hidden="true" /> Status
             </Link>

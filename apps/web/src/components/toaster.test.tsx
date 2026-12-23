@@ -9,6 +9,14 @@ afterEach(() => {
 });
 
 describe('Toaster', () => {
+  it('shows messages sent before it started listening', () => {
+    notify('Sent before mount');
+    render(<Toaster />);
+    expect(screen.getByRole('status', { name: 'Notifications' })).toHaveTextContent(
+      'Sent before mount',
+    );
+  });
+
   it('announces notifications in a live region and hides them after a while', () => {
     vi.useFakeTimers();
     render(<Toaster duration={1000} />);

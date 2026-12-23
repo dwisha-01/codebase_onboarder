@@ -3,6 +3,7 @@ import {
   ExternalLink,
   FolderTree,
   GitBranch,
+  GitPullRequest,
   GraduationCap,
   Layers,
   LayoutDashboard,
@@ -47,6 +48,7 @@ const GraphTab = tab(() => import('./graph'), 'GraphTab');
 const FlowTab = tab(() => import('./flow'), 'FlowTab');
 const ModulesTab = tab(() => import('./modules'), 'ModulesTab');
 const ImpactTab = tab(() => import('./impact'), 'ImpactTab');
+const PullRequestTab = tab(() => import('./pull-request'), 'PullRequestTab');
 const SetupTab = tab(() => import('./setup'), 'SetupTab');
 const InterviewTab = tab(() => import('./interview'), 'InterviewTab');
 
@@ -63,6 +65,7 @@ const TAB_CONTENT: Partial<Record<TabId, (props: { id: string }) => ReactNode>> 
   flow: FlowTab,
   modules: ModulesTab,
   impact: ImpactTab,
+  'pull-request': PullRequestTab,
 };
 
 function RepoHeader({ id }: { id: string }) {
@@ -118,6 +121,7 @@ const TAB_ICON: Record<TabId, LucideIcon> = {
   flow: Route,
   modules: Boxes,
   impact: Target,
+  'pull-request': GitPullRequest,
   ask: MessageSquareText,
   setup: Terminal,
   interview: GraduationCap,
@@ -236,6 +240,7 @@ const FALLBACK_SHAPE: Partial<Record<TabId, LoadingShape>> = {
   flow: 'diagram',
   modules: 'diagram',
   impact: 'diagram',
+  'pull-request': 'document',
   architecture: 'document',
   ask: 'chat',
   setup: 'document',

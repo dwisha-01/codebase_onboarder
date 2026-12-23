@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { LoginRequest, SignupRequest } from '@onboarder/shared';
+import type { LoginRequest, ResetPasswordRequest, SignupRequest } from '@onboarder/shared';
 import { api } from './api';
 
 export const meKey = ['auth', 'me'] as const;
@@ -39,6 +39,14 @@ export function useSignup() {
   });
 }
 
+export function useResetPassword() {
+  const reset = useResetForUser();
+  return useMutation({
+    mutationFn: (body: ResetPasswordRequest) => api.resetPassword({ body }),
+    onSuccess: reset,
+  });
+}
+
 export function useLogout() {
   const reset = useResetForUser();
   return useMutation({ mutationFn: () => api.logout({}), onSettled: reset });
@@ -48,8 +56,8 @@ export function useLogout() {
 export function safeNext(value: string | null): string {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\'))
     return '/';
-  if (value.startsWith('/login') || value.startsWith('/signup')) return '/';
+  if (PUBLIC_PATHS.some((p) => value.startsWith(p))) return '/';
   return value;
 }
 
-export const PUBLIC_PATHS = ['/login', '/signup'];
+export const PUBLIC_PATHS = ['/login', '/signup', '/forgot-password', '/reset-password'];

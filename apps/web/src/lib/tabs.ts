@@ -17,6 +17,7 @@ export type TabId =
   | 'modules'
   | 'search'
   | 'impact'
+  | 'pull-request'
   | 'ask';
 
 export type TabGroup = 'explore' | 'understand' | 'learn';
@@ -102,6 +103,13 @@ export const ANALYSIS_TABS: readonly TabConfig[] = [
     id: 'impact',
     label: 'Impact',
     hint: 'What a change would affect',
+    group: 'understand',
+    availableFrom: GRAPH_DATA_STAGE,
+  },
+  {
+    id: 'pull-request',
+    label: 'Pull request',
+    hint: 'What a pull request touches',
     group: 'understand',
     availableFrom: GRAPH_DATA_STAGE,
   },

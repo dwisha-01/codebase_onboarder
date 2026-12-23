@@ -7,6 +7,7 @@ export const GO_TO_TAB: { key: string; tab: TabId; label: string }[] = [
   { key: 's', tab: 'search', label: 'Search' },
   { key: 'd', tab: 'dependencies', label: 'Dependencies' },
   { key: 'r', tab: 'graph', label: 'Graph' },
+  { key: 'p', tab: 'pull-request', label: 'Pull request' },
   { key: 'a', tab: 'ask', label: 'Ask' },
   { key: 'u', tab: 'setup', label: 'Setup' },
   { key: 'i', tab: 'interview', label: 'Interview' },

@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { TOAST_EVENT, type ToastDetail, type ToastTone } from '@/lib/notify';
+import { attachToaster, TOAST_EVENT, type ToastDetail, type ToastTone } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 
 interface Toast {
@@ -42,9 +42,12 @@ export function Toaster({ duration = 2500 }: { duration?: number }) {
       show(message, tone);
     };
     window.addEventListener(TOAST_EVENT, onToast);
+    const { queued, detach } = attachToaster();
+    for (const toast of queued) show(toast.message, toast.tone);
     const all = timers.current;
     return () => {
       window.removeEventListener(TOAST_EVENT, onToast);
+      detach();
       all.forEach(clearTimeout);
     };
   }, [show]);

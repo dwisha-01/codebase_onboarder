@@ -16,7 +16,8 @@ import { isApiError } from '@/lib/errors';
 import { useHealth } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { AnalysisLayout } from '@/pages/analysis/layout';
-import { LoginPage, SignupPage } from '@/pages/auth';
+import { ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage } from '@/pages/auth';
+import { SettingsPage } from '@/pages/settings';
 import { HomePage } from '@/pages/home';
 import { NotFoundPage } from '@/pages/not-found';
 import { SystemPage } from '@/pages/system';
@@ -129,6 +130,9 @@ export function App() {
                 <Switch>
                   <Route path="/login" component={LoginPage} />
                   <Route path="/signup" component={SignupPage} />
+                  <Route path="/forgot-password" component={ForgotPasswordPage} />
+                  <Route path="/reset-password" component={ResetPasswordPage} />
+                  <Route path="/settings" component={SettingsPage} />
                   <Route path="/" component={HomePage} />
                   <Route path="/system" component={SystemPage} />
                   <Route path="/analysis/:id">

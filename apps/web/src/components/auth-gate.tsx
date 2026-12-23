@@ -35,7 +35,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <Redirect to={here === '/' ? '/login' : `/login?next=${encodeURIComponent(here)}`} replace />
     );
   }
-  if (user && isPublic)
+  if (user && isPublic && location !== '/reset-password')
     return <Redirect to={safeNext(new URLSearchParams(search).get('next'))} replace />;
   return <>{children}</>;
 }

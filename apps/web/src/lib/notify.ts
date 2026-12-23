@@ -13,7 +13,27 @@ export const TOAST_EVENT = 'onboarder:toast';
  * (component tests) nothing is shown.
  */
 export function notify(message: string, tone: ToastTone = 'success'): void {
+  if (toasters === 0) {
+    // No <Toaster> listening yet (a page announcing something as it mounts): keep it for later.
+    pending.push({ message, tone });
+    if (pending.length > 3) pending.shift();
+    return;
+  }
   window.dispatchEvent(new CustomEvent<ToastDetail>(TOAST_EVENT, { detail: { message, tone } }));
+}
+
+let toasters = 0;
+const pending: ToastDetail[] = [];
+
+/** Called by <Toaster> when it starts listening; returns the messages sent before that. */
+export function attachToaster(): { queued: ToastDetail[]; detach: () => void } {
+  toasters++;
+  return {
+    queued: pending.splice(0),
+    detach: () => {
+      toasters--;
+    },
+  };
 }
 
 /** Copies text and confirms with a toast. Resolves false when the clipboard is unavailable. */

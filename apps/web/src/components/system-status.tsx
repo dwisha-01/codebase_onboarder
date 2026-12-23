@@ -153,7 +153,21 @@ export function SystemStatus() {
           state={generation.present ? 'ready' : 'optional'}
         >
           {generation.present ? (
-            <p>Ask writes answers in sentences, with numbered links to the code it used.</p>
+            <>
+              <p>Ask writes answers in sentences, with numbered links to the code it used.</p>
+              {generation.modelId.includes('0.5B') ? (
+                <p>
+                  It uses the small, fast model. For better answers, put{' '}
+                  <code className="font-mono">ASK_MODEL=large</code> in{' '}
+                  <code className="font-mono">.env</code>, run{' '}
+                  <Command command="pnpm models:download" /> (about 1.9 GB) and restart.
+                </p>
+              ) : (
+                <p>
+                  It uses <span className="font-mono text-xs">{generation.modelId}</span>.
+                </p>
+              )}
+            </>
           ) : (
             <>
               <p>
