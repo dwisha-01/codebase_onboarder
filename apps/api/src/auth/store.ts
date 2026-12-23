@@ -118,6 +118,108 @@ export class AuthStore {
       .run(this.now().toISOString()).changes;
   }
 
+  // --- Password reset --------------------------------------------------------------------------
+
+  /** A new single-use reset token (replaces earlier unused ones for this user). */
+  createPasswordReset(userId: string, ttlMinutes: number): string {
+    const token = randomBytes(32).toString('base64url');
+    const now = this.now();
+    this.db.transaction(() => {
+      this.db
+        .prepare('DELETE FROM password_resets WHERE user_id = ? AND used_at IS NULL')
+        .run(userId);
+      this.db
+        .prepare(
+          'INSERT INTO password_resets (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
+        )
+        .run(
+          hashToken(token),
+          userId,
+          now.toISOString(),
+          new Date(now.getTime() + ttlMinutes * 60_000).toISOString(),
+        );
+    })();
+    return token;
+  }
+
+  /**
+   * Uses a reset token: sets the new password, marks the token used and ends every session of the
+   * user. Returns the user, or null if the token is unknown, used or expired.
+   */
+  consumePasswordReset(token: string, passwordHash: string): StoredUser | null {
+    const nowIso = this.now().toISOString();
+    return this.db.transaction(() => {
+      const row = this.db
+        .prepare(
+          'SELECT user_id FROM password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?',
+        )
+        .get(hashToken(token), nowIso) as { user_id: string } | undefined;
+      if (!row) return null;
+      this.db
+        .prepare('UPDATE password_resets SET used_at = ? WHERE token_hash = ?')
+        .run(nowIso, hashToken(token));
+      this.db
+        .prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+        .run(passwordHash, row.user_id);
+      this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.user_id);
+      return this.findById(row.user_id);
+    })();
+  }
+
+  // --- Account settings ------------------------------------------------------------------------
+
+  rename(userId: string, name: string): StoredUser | null {
+    this.db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, userId);
+    return this.findById(userId);
+  }
+
+  setPassword(userId: string, passwordHash: string): void {
+    this.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, userId);
+  }
+
+  /** Ends every session of the user except the given one; returns how many ended. */
+  endOtherSessions(userId: string, keepToken: string | null): number {
+    return this.db
+      .prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?')
+      .run(userId, keepToken ? hashToken(keepToken) : '').changes;
+  }
+
+  sessionCount(userId: string): number {
+    return (
+      this.db
+        .prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND expires_at > ?')
+        .get(userId, this.now().toISOString()) as { n: number }
+    ).n;
+  }
+
+  /**
+   * Links a GitHub account to an existing user. Returns false when that GitHub account already
+   * belongs to a different user.
+   */
+  linkGithub(userId: string, githubId: string, login: string): boolean {
+    const owner = this.db.prepare('SELECT id FROM users WHERE github_id = ?').get(githubId) as
+      { id: string } | undefined;
+    if (owner && owner.id !== userId) return false;
+    this.db
+      .prepare('UPDATE users SET github_id = ?, github_login = ? WHERE id = ?')
+      .run(githubId, login, userId);
+    return true;
+  }
+
+  /**
+   * Deletes the account: sessions, reset links, GitHub token and analysis links go with it (foreign
+   * keys), as do its private analyses' links; its Ask conversations are removed too.
+   */
+  deleteUser(userId: string): void {
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM conversations WHERE user_id = ?').run(userId);
+      this.db
+        .prepare('UPDATE analyses SET owner_user_id = NULL WHERE owner_user_id = ?')
+        .run(userId);
+      this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    })();
+  }
+
   linkAnalysis(userId: string, analysisId: string): void {
     this.db
       .prepare(

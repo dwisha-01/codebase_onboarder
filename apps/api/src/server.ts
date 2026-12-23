@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import { GithubTokenStore } from './auth/github-tokens.js';
+import { loadSecretKey } from './auth/secret-key.js';
 import { AnalysisService } from './analyses/service.js';
 import { AnalysisStore } from './analyses/store.js';
 import { createApp } from './app.js';
@@ -68,11 +70,13 @@ async function main(): Promise<void> {
     }
   }
 
+  const githubTokens = new GithubTokenStore(db, loadSecretKey(config));
   const analyses = new AnalysisService({
     config,
     logger,
     store: new AnalysisStore(db),
     gitAvailable: git.ok,
+    cloneTokenFor: (id) => githubTokens.tokenForAnalysis(id),
   });
   const recovered = await analyses.recover();
   if (recovered.requeued || recovered.interrupted || recovered.reindexing) {
@@ -108,6 +112,7 @@ async function main(): Promise<void> {
     git,
     logger,
     analyses,
+    githubTokens,
     version: packageJson.version,
     startedAt: Date.now(),
   });

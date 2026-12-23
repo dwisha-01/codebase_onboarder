@@ -20,6 +20,11 @@ export const MeResponseSchema = z.object({
 });
 export type MeResponse = z.infer<typeof MeResponseSchema>;
 
+const newPassword = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, { message: `Use at least ${PASSWORD_MIN_LENGTH} characters.` })
+  .max(PASSWORD_MAX_LENGTH, { message: `Use at most ${PASSWORD_MAX_LENGTH} characters.` });
+
 const email = z
   .string()
   .trim()
@@ -51,3 +56,55 @@ export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
 export const AuthUserResponseSchema = z.object({ user: AuthUserSchema });
 export const LogoutResponseSchema = z.object({ ok: z.literal(true) });
+
+export const OkResponseSchema = z.object({ ok: z.literal(true) });
+
+// --- Forgot / reset password -----------------------------------------------------------------
+
+export const ForgotPasswordRequestSchema = z.object({ email });
+export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequestSchema>;
+
+export const ResetPasswordRequestSchema = z.object({
+  token: z.string().min(20).max(200),
+  password: newPassword,
+});
+export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
+
+// --- Account settings ------------------------------------------------------------------------
+
+export const AccountResponseSchema = z.object({
+  user: AuthUserSchema,
+  /** False for accounts created with GitHub only (they have no email and password). */
+  hasPassword: z.boolean(),
+  /** Signed-in browsers and devices, including this one. */
+  sessions: z.number().int(),
+  github: z.object({
+    /** GitHub sign-in is set up on this server. */
+    available: z.boolean(),
+    /** Access to private repositories, if the user connected it. */
+    privateRepos: z.object({ login: z.string(), connectedAt: z.string() }).nullable(),
+  }),
+});
+export type AccountResponse = z.infer<typeof AccountResponseSchema>;
+
+export const UpdateAccountRequestSchema = z.object({
+  name: z.string().trim().min(1, { message: 'Enter your name.' }).max(80),
+});
+
+export const ChangePasswordRequestSchema = z.object({
+  currentPassword: z
+    .string()
+    .min(1, { message: 'Enter your current password.' })
+    .max(PASSWORD_MAX_LENGTH),
+  newPassword,
+});
+export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
+
+export const DeleteAccountRequestSchema = z.object({
+  /** Required for accounts that have a password. */
+  password: z.string().max(PASSWORD_MAX_LENGTH).optional(),
+  confirmation: z.literal('DELETE', { message: 'Type DELETE to confirm.' }),
+});
+export type DeleteAccountRequest = z.infer<typeof DeleteAccountRequestSchema>;
+
+export const EndSessionsResponseSchema = z.object({ ended: z.number().int() });

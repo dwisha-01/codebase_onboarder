@@ -19,13 +19,22 @@ import {
   ReportResponseSchema,
 } from './schemas/diagrams.js';
 import {
+  AccountResponseSchema,
   AuthUserResponseSchema,
+  ChangePasswordRequestSchema,
+  DeleteAccountRequestSchema,
+  EndSessionsResponseSchema,
+  ForgotPasswordRequestSchema,
+  OkResponseSchema,
+  ResetPasswordRequestSchema,
+  UpdateAccountRequestSchema,
   LoginRequestSchema,
   LogoutResponseSchema,
   MeResponseSchema,
   SignupRequestSchema,
 } from './schemas/auth.js';
 import { HealthResponseSchema } from './schemas/health.js';
+import { PullRequestRequestSchema, PullRequestResponseSchema } from './schemas/pull-request.js';
 import { SetupGuideResponseSchema } from './schemas/setup.js';
 import {
   InterviewPolishRequestSchema,
@@ -106,6 +115,58 @@ export const apiContract = {
     method: 'POST',
     path: '/api/auth/logout',
     response: LogoutResponseSchema,
+  }),
+  forgotPassword: defineEndpoint({
+    method: 'POST',
+    path: '/api/auth/forgot-password',
+    body: ForgotPasswordRequestSchema,
+    response: OkResponseSchema,
+  }),
+  resetPassword: defineEndpoint({
+    method: 'POST',
+    path: '/api/auth/reset-password',
+    body: ResetPasswordRequestSchema,
+    response: AuthUserResponseSchema,
+  }),
+  account: defineEndpoint({
+    method: 'GET',
+    path: '/api/account',
+    response: AccountResponseSchema,
+  }),
+  updateAccount: defineEndpoint({
+    method: 'PUT',
+    path: '/api/account',
+    body: UpdateAccountRequestSchema,
+    response: AccountResponseSchema,
+  }),
+  changePassword: defineEndpoint({
+    method: 'POST',
+    path: '/api/account/password',
+    body: ChangePasswordRequestSchema,
+    response: OkResponseSchema,
+  }),
+  endOtherSessions: defineEndpoint({
+    method: 'POST',
+    path: '/api/account/sessions/end-others',
+    response: EndSessionsResponseSchema,
+  }),
+  disconnectGithub: defineEndpoint({
+    method: 'DELETE',
+    path: '/api/account/github',
+    response: AccountResponseSchema,
+  }),
+  pullRequest: defineEndpoint({
+    method: 'POST',
+    path: '/api/repositories/:id/pull-request',
+    params: AnalysisIdParamsSchema,
+    body: PullRequestRequestSchema,
+    response: PullRequestResponseSchema,
+  }),
+  deleteAccount: defineEndpoint({
+    method: 'POST',
+    path: '/api/account/delete',
+    body: DeleteAccountRequestSchema,
+    response: OkResponseSchema,
   }),
   analyzeRepository: defineEndpoint({
     method: 'POST',

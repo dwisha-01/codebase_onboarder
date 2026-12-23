@@ -11,7 +11,9 @@ import {
   setCookie,
 } from '../auth/cookies.js';
 import { dummyPasswordHash, hashPassword, verifyPassword } from '../auth/passwords.js';
+import type { GithubTokenStore } from '../auth/github-tokens.js';
 import { publicUser, type AuthStore, type StoredUser } from '../auth/store.js';
+import { passwordResetEmail, type Mailer } from '../mail/mailer.js';
 import { HttpError } from './errors.js';
 import { rateLimit } from './rate-limit.js';
 import { registerRoute } from './route.js';
@@ -72,14 +74,21 @@ export interface AuthRouterDeps {
   config: Config;
   store: AuthStore;
   logger: Logger;
+  mailer: Mailer;
+  githubTokens: GithubTokenStore;
   /** Injected in tests; GitHub's OAuth endpoints are called with it. */
   fetch?: typeof fetch;
 }
+
+/** Reset links work for this long, once. */
+export const RESET_TTL_MINUTES = 60;
 
 export function authRouter({
   config,
   store,
   logger,
+  mailer,
+  githubTokens,
   fetch: fetchImpl = fetch,
 }: AuthRouterDeps): Router {
   const router = Router();
@@ -87,6 +96,12 @@ export function authRouter({
   const limiter = rateLimit({ limit: 20, windowMs: 15 * 60_000, name: 'login' });
   router.post(apiContract.login.path, limiter);
   router.post(apiContract.signup.path, limiter);
+  router.post(apiContract.resetPassword.path, limiter);
+  // Reset emails are limited harder: each one can land in someone's inbox.
+  router.post(
+    apiContract.forgotPassword.path,
+    rateLimit({ limit: 5, windowMs: 15 * 60_000, name: 'forgot-password' }),
+  );
 
   const startSession = (req: Parameters<RequestHandler>[0], res: Response, user: StoredUser) => {
     const { token, maxAgeSeconds } = store.createSession(user.id, config.auth.sessionTtlDays);
@@ -131,6 +146,35 @@ export function authRouter({
     return { user: publicUser(user) };
   });
 
+  // Always the same answer, whether or not the email has an account, so it reveals nothing.
+  registerRoute(router, apiContract.forgotPassword, ({ body }) => {
+    const user = store.findByEmail(body.email);
+    if (user?.email && user.passwordHash) {
+      const token = store.createPasswordReset(user.id, RESET_TTL_MINUTES);
+      const link = `${config.auth.publicWebUrl}/reset-password?token=${encodeURIComponent(token)}`;
+      const message = passwordResetEmail(user.name, link, RESET_TTL_MINUTES);
+      // Not awaited: a slow mail server must not make known emails answer slower than unknown ones.
+      mailer
+        .send({ ...message, to: user.email })
+        .catch((error: unknown) =>
+          logger.error({ err: error, to: user.email }, 'could not send the password reset email'),
+        );
+    }
+    return { ok: true as const };
+  });
+
+  registerRoute(router, apiContract.resetPassword, async ({ body, req, res }) => {
+    const user = store.consumePasswordReset(body.token, await hashPassword(body.password));
+    if (!user)
+      throw new HttpError(
+        400,
+        'invalid_reset_token',
+        'This reset link is invalid, already used or expired. Ask for a new one.',
+      );
+    startSession(req, res, user);
+    return { user: publicUser(user) };
+  });
+
   registerRoute(router, apiContract.logout, ({ req, res }) => {
     const token = readCookie(req, SESSION_COOKIE);
     if (token) store.deleteSession(token);
@@ -150,9 +194,15 @@ export function authRouter({
         'github_not_configured',
         'GitHub sign-in is not set up on this server.',
       );
+    // "private": a signed-in user grants access to their private repositories (repo scope).
+    const intent = req.query.intent === 'private' ? 'private' : 'signin';
+    if (intent === 'private' && !currentUser(res)) {
+      res.redirect(302, `${config.auth.publicWebUrl}/login?next=%2Fsettings`);
+      return;
+    }
     const state = randomBytes(24).toString('base64url');
     const next = safeNext(req.query.next);
-    setCookie(req, res, OAUTH_STATE_COOKIE, `${state}|${next}`, {
+    setCookie(req, res, OAUTH_STATE_COOKIE, `${state}|${next}|${intent}`, {
       maxAgeSeconds: 600,
       path: STATE_PATH,
     });
@@ -160,7 +210,8 @@ export function authRouter({
     url.searchParams.set('client_id', github.clientId);
     url.searchParams.set('redirect_uri', callbackUrl);
     url.searchParams.set('state', state);
-    url.searchParams.set('scope', 'read:user');
+    // GitHub has no read-only scope for private repositories; the app only ever reads with it.
+    url.searchParams.set('scope', intent === 'private' ? 'read:user repo' : 'read:user');
     url.searchParams.set('allow_signup', 'true');
     res.redirect(302, url.toString());
   });
@@ -174,7 +225,7 @@ export function authRouter({
     const saved = readCookie(req, OAUTH_STATE_COOKIE);
     clearCookie(req, res, OAUTH_STATE_COOKIE, STATE_PATH);
     if (!github) return fail('not configured');
-    const [expected, next] = (saved ?? '').split('|');
+    const [expected, next, intent] = (saved ?? '').split('|');
     const state = typeof req.query.state === 'string' ? req.query.state : '';
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     if (
@@ -197,7 +248,7 @@ export function authRouter({
         }),
         signal: AbortSignal.timeout(10_000),
       });
-      const tokenBody = (await tokenResponse.json()) as { access_token?: string };
+      const tokenBody = (await tokenResponse.json()) as { access_token?: string; scope?: string };
       if (!tokenResponse.ok || !tokenBody.access_token) return fail('token exchange refused');
 
       const userResponse = await fetchImpl('https://api.github.com/user', {
@@ -215,6 +266,18 @@ export function authRouter({
       };
       if (!userResponse.ok || typeof profile.id !== 'number' || !profile.login)
         return fail('profile request refused');
+
+      if (intent === 'private') {
+        const signedIn = currentUser(res);
+        if (!signedIn) return fail('connect without a session');
+        const settings = `${config.auth.publicWebUrl}/settings`;
+        if (!store.linkGithub(signedIn.id, String(profile.id), profile.login))
+          return res.redirect(302, `${settings}?github=taken`);
+        const scopes = (tokenBody.scope ?? '').split(/[,\s]+/).filter(Boolean);
+        if (!scopes.includes('repo')) return res.redirect(302, `${settings}?github=no-access`);
+        githubTokens.save(signedIn.id, tokenBody.access_token, scopes, profile.login);
+        return res.redirect(302, `${settings}?github=connected`);
+      }
 
       const user = store.upsertGithubUser(
         String(profile.id),

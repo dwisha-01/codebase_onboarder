@@ -3,6 +3,9 @@ import type { GitStatus, ModelStatus } from '@onboarder/shared';
 import { FakeGenerationProvider, type GenerationProvider } from '../../src/providers/generation.js';
 import { AnalysisService } from '../../src/analyses/service.js';
 import { AnalysisStore } from '../../src/analyses/store.js';
+import { GithubTokenStore } from '../../src/auth/github-tokens.js';
+import { loadSecretKey } from '../../src/auth/secret-key.js';
+import type { Mailer } from '../../src/mail/mailer.js';
 import type { PipelineDeps } from '../../src/analyses/pipeline.js';
 import { createApp } from '../../src/app.js';
 import { loadConfig } from '../../src/config.js';
@@ -21,6 +24,7 @@ export interface TestContextOptions {
   generation?: GenerationProvider;
   generationStatus?: () => ModelStatus;
   authFetch?: typeof fetch;
+  mailer?: Mailer;
 }
 
 /** A fully wired app on a temp DATA_DIR and an in-memory database, with fake model providers. */
@@ -39,10 +43,12 @@ export function createTestContext(options: TestContextOptions = {}) {
   const logger = createLogger(config);
   const store = new AnalysisStore(db);
   const git = options.git ?? { ok: true, version: '2.43.0' };
+  const githubTokens = new GithubTokenStore(db, loadSecretKey(config));
   const analyses = new AnalysisService({
     config,
     logger,
     store,
+    cloneTokenFor: (id) => githubTokens.tokenForAnalysis(id),
     gitAvailable: git.ok,
     clone: options.clone,
     scan: options.scan,
@@ -59,6 +65,8 @@ export function createTestContext(options: TestContextOptions = {}) {
     git,
     logger,
     analyses,
+    githubTokens,
+    mailer: options.mailer,
     version: '0.1.0',
     startedAt: 1_000,
     generation: options.generation ?? new FakeGenerationProvider(),
@@ -76,5 +84,5 @@ export function createTestContext(options: TestContextOptions = {}) {
     if (db.open) db.close();
   };
 
-  return { config, db, store, analyses, app, dataDir, tempEntries, close };
+  return { config, db, store, analyses, githubTokens, app, dataDir, tempEntries, close };
 }

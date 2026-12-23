@@ -50,6 +50,9 @@ importers:
       express:
         specifier: 5.3.0
         version: 5.3.0
+      nodemailer:
+        specifier: ^11.1.0
+        version: 11.1.0
       pino:
         specifier: 10.4.0
         version: 10.4.0
@@ -115,10 +118,10 @@ importers:
         specifier: 3.1.5
         version: 3.1.5
       '@fontsource/ibm-plex-mono':
-        specifier: ^5.3.2
+        specifier: 5.3.2
         version: 5.3.2
       '@fontsource/ibm-plex-sans':
-        specifier: ^5.3.1
+        specifier: 5.3.1
         version: 5.3.1
       '@onboarder/shared':
         specifier: workspace:*
@@ -2338,6 +2341,10 @@ packages:
   node-releases@2.0.70:
     resolution: {integrity: sha512-y/7KPRPlbPTIQqq+nXYiP3FPcnKP/9jGrMDENgjy72T2S6XhtnSjry0wbQhi7h/CR5BuR5Q4gN7zURnq9BEWIA==}
     engines: {node: '>=18'}
+
+  nodemailer@11.1.0:
+    resolution: {integrity: sha512-Bg69Z1Pb+k6fYoeoyJsNLmRWflW+sINpDq8+Ad5QDyEOT32qk/NpH6elDIqkrcEe7PHLrlRN+RJZp6z0nDFN0w==}
+    engines: {node: '>=20.0.0'}
 
   object-inspect@1.14.0:
     resolution: {integrity: sha512-IVgHNlp/jwQX271+Xzoq9LZNTWXxZK+cEOrGBOBxXNbn7fapnZ+Ts6TVMgNOuAezwG2wdtnMX97tTPK6VEnuOQ==}
@@ -4939,6 +4946,8 @@ snapshots:
   node-gyp-build@4.8.4: {}
 
   node-releases@2.0.70: {}
+
+  nodemailer@11.1.0: {}
 
   object-inspect@1.14.0: {}
 

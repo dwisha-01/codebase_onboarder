@@ -12,7 +12,12 @@ import type { GenerationProvider } from './providers/generation.js';
 import { createGenerationProvider, currentModelStatus } from './providers/index.js';
 import type { ModelStatus } from '@onboarder/shared';
 import type { Logger } from './logger.js';
+import { GithubTokenStore } from './auth/github-tokens.js';
+import { loadSecretKey } from './auth/secret-key.js';
 import { AuthStore } from './auth/store.js';
+import { accountRouter } from './http/account.js';
+import { pullRequestRouter } from './http/pull-request.js';
+import { createMailer, type Mailer } from './mail/mailer.js';
 import { analysisAccess, authRouter, requireLogin, sessionUser } from './http/auth.js';
 import { errorHandler, notFoundHandler } from './http/errors.js';
 import { healthRouter, type HealthDeps } from './http/health.js';
@@ -25,8 +30,12 @@ export interface AppDeps extends HealthDeps {
   /** Defaults to the configured provider; tests inject a fake. */
   generation?: GenerationProvider;
   generationStatus?: () => ModelStatus;
-  /** fetch used for GitHub sign-in; tests inject a fake. */
+  /** fetch used for GitHub sign-in and the GitHub API; tests inject a fake. */
   authFetch?: typeof fetch;
+  /** Encrypted GitHub tokens (shared with the analysis pipeline for private clones). */
+  githubTokens?: GithubTokenStore;
+  /** Sends password reset emails; defaults to SMTP or the log, from config. */
+  mailer?: Mailer;
 }
 
 /** Builds the Express app from explicit dependencies so tests can inject fakes. */
@@ -54,10 +63,29 @@ export function createApp(deps: AppDeps): Express {
   const auth = new AuthStore(deps.db);
   auth.deleteExpiredSessions();
   app.use(sessionUser(auth));
+  const githubTokens =
+    deps.githubTokens ?? new GithubTokenStore(deps.db, loadSecretKey(deps.config));
   app.use(
-    authRouter({ config: deps.config, store: auth, logger: deps.logger, fetch: deps.authFetch }),
+    authRouter({
+      config: deps.config,
+      store: auth,
+      logger: deps.logger,
+      mailer: deps.mailer ?? createMailer(deps.config, deps.logger),
+      githubTokens,
+      fetch: deps.authFetch,
+    }),
   );
   app.use(requireLogin(deps.config));
+  app.use(
+    accountRouter({
+      config: deps.config,
+      db: deps.db,
+      store: auth,
+      githubTokens,
+      logger: deps.logger,
+      fetch: deps.authFetch,
+    }),
+  );
   app.use('/api/repositories/:id', analysisAccess(deps.config, auth));
 
   app.use(healthRouter(deps));
@@ -65,9 +93,12 @@ export function createApp(deps: AppDeps): Express {
     repositoriesRouter(deps.analyses, {
       analyzePerHour: deps.config.limits.rateLimitAnalyzePerHour,
       auth,
+      githubTokens,
+      fetch: deps.authFetch,
     }),
   );
   const read = new AnalysisReadService(deps.db, deps.config);
+  app.use(pullRequestRouter({ db: deps.db, read, githubTokens, fetch: deps.authFetch }));
   app.use(analysisReadRouter(read));
   app.use(askIndexRouter(deps.analyses));
   // One generation provider (one model worker) shared by Ask and the interview polish.

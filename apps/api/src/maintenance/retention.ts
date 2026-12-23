@@ -55,14 +55,8 @@ export async function runRetention(options: RetentionOptions): Promise<Retention
     return { cutoff, deleted, vectorsPruned: 0, conversationsPurged: 0, dryRun: true };
   }
 
-  const removeRows = db.transaction((id: string) => {
-    db.prepare('DELETE FROM file_search WHERE analysis_id = ?').run(id);
-    db.prepare('DELETE FROM chunk_search WHERE analysis_id = ?').run(id);
-    db.prepare('DELETE FROM analyses WHERE id = ?').run(id);
-  });
   for (const row of deleted) {
-    removeRows(row.id);
-    await fs.rm(analysisDataDir(config, row.id), { recursive: true, force: true });
+    await deleteAnalysis(db, config, row.id);
     options.logger?.info({ analysisId: row.id, repo: row.repo }, 'retention: analysis deleted');
   }
   const vectorsPruned = new IndexStore(db).pruneCache();
@@ -70,6 +64,16 @@ export async function runRetention(options: RetentionOptions): Promise<Retention
     .prepare('DELETE FROM conversations WHERE expires_at <= ?')
     .run(now.toISOString()).changes;
   return { cutoff, deleted, vectorsPruned, conversationsPurged, dryRun: false };
+}
+
+/** Removes one analysis: its rows (foreign keys cascade), search indexes and retained files. */
+export async function deleteAnalysis(db: Db, config: Config, id: string): Promise<void> {
+  db.transaction(() => {
+    db.prepare('DELETE FROM file_search WHERE analysis_id = ?').run(id);
+    db.prepare('DELETE FROM chunk_search WHERE analysis_id = ?').run(id);
+    db.prepare('DELETE FROM analyses WHERE id = ?').run(id);
+  })();
+  await fs.rm(analysisDataDir(config, id), { recursive: true, force: true });
 }
 
 export const RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000;

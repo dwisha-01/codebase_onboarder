@@ -15,6 +15,12 @@ const booleanString = z
 
 const positiveInt = (fallback: number) => z.coerce.number().int().positive().default(fallback);
 
+/** Answer models behind ASK_MODEL (both q4 ONNX, single file: about 0.5 GB and 1.9 GB). */
+export const ASK_MODELS = {
+  small: 'onnx-community/Qwen2.5-Coder-0.5B-Instruct',
+  large: 'onnx-community/Qwen2.5-Coder-1.5B-Instruct',
+} as const;
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().min(1).default('127.0.0.1'),
@@ -41,6 +47,20 @@ const EnvSchema = z.object({
   GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
   /** Where the web app is opened; GitHub sends people back to <this>/api/auth/github/callback. */
   PUBLIC_WEB_URL: z.url().default('http://localhost:5173'),
+  /** 32 random bytes, base64. Without it a key is generated once into DATA_DIR/secret.key. */
+  TOKEN_ENCRYPTION_KEY: z.string().min(1).optional(),
+
+  /** Email for password reset links. Without SMTP_HOST the links are printed in the server log. */
+  SMTP_HOST: z.string().min(1).optional(),
+  SMTP_PORT: positiveInt(587),
+  /** true for port 465 (TLS from the start); 587 upgrades with STARTTLS. */
+  SMTP_SECURE: booleanString.optional(),
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  MAIL_FROM: z.string().min(3).default('Codebase Onboarder <no-reply@localhost>'),
+
+  /** Ask's answer model: small (0.5B, fast) or large (1.5B, better, slower). */
+  ASK_MODEL: z.enum(['small', 'large']).default('small'),
 
   EMBEDDING_PROVIDER: z.enum(['transformers', 'fake']).default('transformers'),
   EMBEDDING_MODEL_ID: z.string().min(1).default('jinaai/jina-embeddings-v2-base-code'),
@@ -48,7 +68,8 @@ const EnvSchema = z.object({
   EMBEDDING_DIMENSIONS: positiveInt(768),
 
   GENERATION_PROVIDER: z.enum(['transformers', 'fake']).default('transformers'),
-  GENERATION_MODEL_ID: z.string().min(1).default('onnx-community/Qwen2.5-Coder-0.5B-Instruct'),
+  /** Overrides ASK_MODEL with any ONNX text-generation model id. */
+  GENERATION_MODEL_ID: z.string().min(1).optional(),
   GENERATION_DTYPE: z.string().min(1).default('q4'),
 
   MAX_CONCURRENT_JOBS: positiveInt(2),
@@ -66,7 +87,8 @@ const EnvSchema = z.object({
   PREVIEW_BYTES: positiveInt(16 * 1024),
   RETENTION_DAYS: positiveInt(14),
   CONVERSATION_TTL_HOURS: positiveInt(72),
-  GENERATION_TIMEOUT_MS: positiveInt(60_000),
+  /** Default 60 s for the small model, 150 s for the large one. */
+  GENERATION_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
   BODY_LIMIT_BYTES: positiveInt(64 * 1024),
   /** Which proxies to trust for client IPs (Express "trust proxy"): loopback, uniquelocal, a number of hops... */
   TRUST_PROXY: z.string().min(1).default('loopback'),
@@ -110,7 +132,13 @@ export interface Config {
     /** Null when GitHub sign-in is not configured. */
     github: { clientId: string; clientSecret: string } | null;
     publicWebUrl: string;
+    tokenEncryptionKey: string | null;
   };
+  mail: {
+    smtp: { host: string; port: number; secure: boolean; user?: string; pass?: string } | null;
+    from: string;
+  };
+  askModel: 'small' | 'large';
   logLevel: z.infer<typeof EnvSchema>['LOG_LEVEL'];
   demoMode: boolean;
   gitBinary: string;
@@ -254,7 +282,21 @@ export function loadConfig(
           ? { clientId: e.GITHUB_CLIENT_ID, clientSecret: e.GITHUB_CLIENT_SECRET }
           : null,
       publicWebUrl: e.PUBLIC_WEB_URL.replace(/\/+$/, ''),
+      tokenEncryptionKey: e.TOKEN_ENCRYPTION_KEY ?? null,
     },
+    mail: {
+      smtp: e.SMTP_HOST
+        ? {
+            host: e.SMTP_HOST,
+            port: e.SMTP_PORT,
+            secure: e.SMTP_SECURE ?? e.SMTP_PORT === 465,
+            user: e.SMTP_USER,
+            pass: e.SMTP_PASS,
+          }
+        : null,
+      from: e.MAIL_FROM,
+    },
+    askModel: e.ASK_MODEL,
     logLevel: e.LOG_LEVEL,
     demoMode: e.DEMO_MODE,
     gitBinary: e.GIT_BINARY,
@@ -275,7 +317,7 @@ export function loadConfig(
       },
       generation: {
         provider: e.GENERATION_PROVIDER,
-        modelId: e.GENERATION_MODEL_ID,
+        modelId: e.GENERATION_MODEL_ID ?? ASK_MODELS[e.ASK_MODEL],
         dtype: e.GENERATION_DTYPE,
       },
     },
@@ -290,7 +332,7 @@ export function loadConfig(
       previewBytes: e.PREVIEW_BYTES,
       retentionDays: e.RETENTION_DAYS,
       conversationTtlHours: e.CONVERSATION_TTL_HOURS,
-      generationTimeoutMs: e.GENERATION_TIMEOUT_MS,
+      generationTimeoutMs: e.GENERATION_TIMEOUT_MS ?? (e.ASK_MODEL === 'large' ? 150_000 : 60_000),
       rateLimitAnalyzePerHour: e.RATE_LIMIT_ANALYZE_PER_HOUR,
       rateLimitAskPerMinute: e.RATE_LIMIT_ASK_PER_MINUTE,
       fileViewMaxBytes: e.FILE_VIEW_MAX_BYTES,

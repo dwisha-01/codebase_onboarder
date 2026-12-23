@@ -369,4 +369,32 @@ export const migrations: Migration[] = [
       ALTER TABLE conversations ADD COLUMN user_id TEXT;
     `,
   },
+  {
+    version: 9,
+    name: 'password reset, github tokens, private analyses',
+    sql: `
+      -- Single-use reset links; only a SHA-256 of the token is stored.
+      CREATE TABLE password_resets (
+        token_hash TEXT PRIMARY KEY,
+        user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_at    TEXT
+      );
+      CREATE INDEX password_resets_user ON password_resets (user_id);
+
+      -- GitHub access token for private repositories, encrypted with AES-256-GCM.
+      CREATE TABLE github_tokens (
+        user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+        ciphertext TEXT NOT NULL,
+        scopes     TEXT NOT NULL,
+        login      TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      -- A private repository's analysis belongs to one user and is never reused for anyone else.
+      ALTER TABLE analyses ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE analyses ADD COLUMN owner_user_id TEXT;
+    `,
+  },
 ];
