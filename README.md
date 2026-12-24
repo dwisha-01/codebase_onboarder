@@ -293,9 +293,18 @@ whatever the outcome), scans with the limits from `.env`, keeps full text of sou
 
 ## Mobile app
 
-`apps/mobile` is an Expo (React Native) app for the same server: log in, analyze a repository, follow its
-progress, and read the overview and files on your phone. It reuses `packages/shared` (schemas, typed client, form
-and polling rules), so it talks to the API exactly like the web app. It is being built in steps.
+`apps/mobile` is an Expo (React Native) app for the same server, with the same features as the web app:
+sign-up, log in (email or GitHub), forgot password and account settings (name, password, other devices, GitHub for
+private repositories, deleting the account); analyzing a repository with live progress; and every analysis
+section: Overview (with a shareable report), Files (code viewer with line links; tap a function to see where it is
+used), Dependencies, Architecture, Graph and Flow (drawn diagrams you can scroll, zoom and tap), Impact (a file or
+a function), Pull request, Ask (streamed answers with validation badges and citations that open the file;
+conversations survive a restart), Setup and Interview (both shareable). It reuses `packages/shared` (schemas,
+typed client, form, polling and answer rules) and `packages/diagrams` (the diagram model and layout the web app
+draws), so both apps show the same data the same way.
+
+Known limitations on the phone: diagrams zoom with buttons (no pinch) and can't be exported as images; the
+password reset link from the email opens the web app; the Interview and Setup downloads are shared as text.
 
 To try it with Expo Go (install it from the Play Store or App Store; it must support Expo SDK 58):
 

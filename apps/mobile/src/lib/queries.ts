@@ -23,7 +23,20 @@ export const keys = {
   setup: (id: string) => ['analysis', id, 'setup'] as const,
   interview: (id: string) => ['analysis', id, 'interview'] as const,
   report: (id: string) => ['analysis', id, 'report'] as const,
+  dependencies: (id: string) => ['analysis', id, 'dependencies'] as const,
+  architecture: (id: string) => ['analysis', id, 'architecture'] as const,
+  modules: (id: string, level: number) => ['analysis', id, 'modules', level] as const,
+  graph: (id: string, filters: GraphFilters) => ['analysis', id, 'graph', filters] as const,
+  flow: (id: string, entry: string, depth: number) =>
+    ['analysis', id, 'flow', entry, depth] as const,
 };
+
+export interface GraphFilters {
+  role?: 'app' | 'test';
+  directory?: string;
+  focus?: string;
+  maxNodes: number;
+}
 
 /** Retry network hiccups and server errors, never answers that won't change (4xx). */
 export function shouldRetry(failures: number, error: unknown): boolean {
@@ -250,4 +263,56 @@ export function usePullRequest(id: string) {
 export function useReport(id: string) {
   const { api } = useSession();
   return useMutation({ mutationFn: () => api.report({ params: { id } }) });
+}
+
+export function useDependencies(id: string) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.dependencies(id),
+    queryFn: ({ signal }) => api.dependencies({ params: { id }, signal }),
+  });
+}
+
+export function useArchitecture(id: string) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.architecture(id),
+    queryFn: ({ signal }) => api.architecture({ params: { id }, signal }),
+  });
+}
+
+export function useModules(id: string, level: number) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.modules(id, level),
+    queryFn: ({ signal }) => api.modules({ params: { id }, query: { level }, signal }),
+  });
+}
+
+export function useGraph(id: string, filters: GraphFilters) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.graph(id, filters),
+    queryFn: ({ signal }) =>
+      api.graph({
+        params: { id },
+        query: {
+          maxNodes: filters.maxNodes,
+          ...(filters.role ? { role: filters.role } : {}),
+          ...(filters.directory ? { directory: filters.directory } : {}),
+          ...(filters.focus ? { focus: filters.focus, depth: 1 } : {}),
+        },
+        signal,
+      }),
+    placeholderData: (previous) => previous,
+  });
+}
+
+export function useFlow(id: string, entry: string | null, depth: number) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.flow(id, entry ?? '', depth),
+    queryFn: ({ signal }) => api.flow({ params: { id }, query: { entry: entry!, depth }, signal }),
+    enabled: !!entry,
+  });
 }

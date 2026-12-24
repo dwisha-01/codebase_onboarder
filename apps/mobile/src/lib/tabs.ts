@@ -10,6 +10,10 @@ export type TabGroup = (typeof TAB_GROUPS)[number]['id'];
 export const ANALYSIS_TABS = [
   { id: 'overview', label: 'Overview', group: 'explore' },
   { id: 'files', label: 'Files', group: 'explore' },
+  { id: 'dependencies', label: 'Dependencies', group: 'understand' },
+  { id: 'architecture', label: 'Architecture', group: 'understand' },
+  { id: 'graph', label: 'Graph', group: 'understand' },
+  { id: 'flow', label: 'Flow', group: 'understand' },
   { id: 'impact', label: 'Impact', group: 'understand' },
   { id: 'pull-request', label: 'Pull request', group: 'understand' },
   { id: 'ask', label: 'Ask', group: 'learn' },
