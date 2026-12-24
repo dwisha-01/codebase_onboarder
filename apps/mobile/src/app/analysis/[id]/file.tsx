@@ -1,18 +1,67 @@
 import { RepoPathSchema } from '@onboarder/shared';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { FlatList, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
-import { Button, Note, Text } from '@/components/ui';
+import { Button, Note, Row, Text } from '@/components/ui';
 import { initialLineCount, LINE_STEP, scrollIndexFor, splitLines } from '@/lib/code-lines';
 import { lineRange } from '@/lib/deep-links';
 import { formatNumber, plural } from '@/lib/format';
-import { useFileContent } from '@/lib/queries';
+import { useFileContent, useFileSymbols } from '@/lib/queries';
 import { MONO, spacing, useTheme } from '@/lib/theme';
 
 const LINE_HEIGHT = 20;
 const FONT_SIZE = 13;
+
+/** "Impact" and "Functions": what depends on this file, or on one function in it. */
+function FileActions({ id, path }: { id: string; path: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const symbols = useFileSymbols(id, path);
+  const list = symbols.data?.symbolImpact ? symbols.data.symbols : [];
+  const impact = (symbol?: string) =>
+    router.push(
+      `/analysis/${id}/impact?path=${encodeURIComponent(path)}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ''}`,
+    );
+  return (
+    <View style={{ gap: spacing.xs }}>
+      <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+        <Button
+          variant="outline"
+          title="Impact"
+          accessibilityHint="Shows which files import this one"
+          onPress={() => impact()}
+        />
+        {list.length > 0 ? (
+          <Button
+            variant="outline"
+            title={open ? 'Hide functions' : `Functions (${list.length})`}
+            accessibilityHint="Lists the functions and classes; tap one to see where it is used"
+            onPress={() => setOpen((v) => !v)}
+          />
+        ) : null}
+      </View>
+      {open
+        ? list.map((s) => (
+            <Row
+              key={`${s.name}:${s.startLine}`}
+              onPress={() => impact(s.name)}
+              accessibilityLabel={`${s.kind} ${s.name}, line ${s.startLine}. Shows where it is used`}
+            >
+              <Text mono size="sm" style={{ flex: 1 }}>
+                {s.parent ? `${s.parent}.` : ''}
+                {s.name}
+              </Text>
+              <Text size="xs" tone="muted">
+                {s.kind} · line {s.startLine}
+              </Text>
+            </Row>
+          ))
+        : null}
+    </View>
+  );
+}
 
 export default function FileScreen() {
   const params = useLocalSearchParams<{
@@ -93,6 +142,7 @@ export default function FileScreen() {
             .filter(Boolean)
             .join(' · ')}
         </Text>
+        <FileActions id={params.id} path={file.path} />
         {file.truncated ? (
           <Note>
             Only the first {formatNumber(file.maxBytes)} bytes of this file were kept, so the end is

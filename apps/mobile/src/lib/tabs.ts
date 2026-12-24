@@ -10,6 +10,11 @@ export type TabGroup = (typeof TAB_GROUPS)[number]['id'];
 export const ANALYSIS_TABS = [
   { id: 'overview', label: 'Overview', group: 'explore' },
   { id: 'files', label: 'Files', group: 'explore' },
+  { id: 'impact', label: 'Impact', group: 'understand' },
+  { id: 'pull-request', label: 'Pull request', group: 'understand' },
+  { id: 'ask', label: 'Ask', group: 'learn' },
+  { id: 'setup', label: 'Setup', group: 'learn' },
+  { id: 'interview', label: 'Interview', group: 'learn' },
 ] as const satisfies readonly { id: string; label: string; group: TabGroup }[];
 
 export type AnalysisTabId = (typeof ANALYSIS_TABS)[number]['id'];

@@ -12,7 +12,12 @@ export const KEYS = {
   activeAnalysis: 'onboarder.activeAnalysis',
 } as const;
 
-export type StorageKey = (typeof KEYS)[keyof typeof KEYS];
+/** The Ask conversation open for an analysis, restored after a restart. */
+export function conversationKey(analysisId: string): `onboarder.conversation.${string}` {
+  return `onboarder.conversation.${analysisId.replace(/[^A-Za-z0-9._-]/g, '')}`;
+}
+
+export type StorageKey = (typeof KEYS)[keyof typeof KEYS] | ReturnType<typeof conversationKey>;
 
 export async function readValue(key: StorageKey): Promise<string | null> {
   try {

@@ -4,10 +4,12 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Screen } from '@/components/screen';
 import { ErrorState, LoadingState } from '@/components/states';
-import { Badge, Card, Heading, Note, Row, Text } from '@/components/ui';
+import { Badge, Button, Card, Heading, Note, Row, Text } from '@/components/ui';
 import { fileHref } from '@/lib/deep-links';
 import { formatNumber, plural } from '@/lib/format';
-import { useOverview } from '@/lib/queries';
+import { useOverview, useReport } from '@/lib/queries';
+import { shareText } from '@/lib/share';
+import { describeError } from '@/lib/errors';
 import { radius, spacing, TOUCH, useTheme } from '@/lib/theme';
 
 function ScopeSwitch({
@@ -208,6 +210,31 @@ function Body({ id, data }: { id: string; data: OverviewResponse }) {
   );
 }
 
+/** The web app's "Download report": the whole analysis as Markdown, shared from the phone. */
+function ShareReport({ id }: { id: string }) {
+  const report = useReport(id);
+  return (
+    <View style={{ gap: spacing.xs }}>
+      <Button
+        variant="outline"
+        title="Share report"
+        loading={report.isPending}
+        accessibilityHint="Shares the whole analysis as a Markdown text"
+        onPress={() =>
+          report.mutate(undefined, {
+            onSuccess: (r) => void shareText(r.filename, r.markdown),
+          })
+        }
+      />
+      {report.isError ? (
+        <Text size="sm" tone="danger">
+          {describeError(report.error).message}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 export default function OverviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [scope, setScope] = useState<'app' | 'all'>('app');
@@ -225,7 +252,10 @@ export default function OverviewScreen() {
       ) : overview.isError ? (
         <ErrorState error={overview.error} onRetry={() => void overview.refetch()} />
       ) : (
-        <Body id={id} data={overview.data} />
+        <>
+          <Body id={id} data={overview.data} />
+          <ShareReport id={id} />
+        </>
       )}
     </Screen>
   );

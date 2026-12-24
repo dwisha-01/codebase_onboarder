@@ -12,6 +12,17 @@ export const keys = {
   overview: (id: string, scope: string) => ['analysis', id, 'overview', scope] as const,
   files: (id: string) => ['analysis', id, 'files'] as const,
   file: (id: string, path: string) => ['analysis', id, 'file', path] as const,
+  askIndex: (id: string) => ['analysis', id, 'ask-index'] as const,
+  conversation: (id: string, conversationId: string) =>
+    ['analysis', id, 'conversation', conversationId] as const,
+  impact: (id: string, path: string, depth: number) =>
+    ['analysis', id, 'impact', path, depth] as const,
+  symbols: (id: string, path: string) => ['analysis', id, 'symbols', path] as const,
+  symbolImpact: (id: string, path: string, symbol: string, depth: number) =>
+    ['analysis', id, 'symbol-impact', path, symbol, depth] as const,
+  setup: (id: string) => ['analysis', id, 'setup'] as const,
+  interview: (id: string) => ['analysis', id, 'interview'] as const,
+  report: (id: string) => ['analysis', id, 'report'] as const,
 };
 
 /** Retry network hiccups and server errors, never answers that won't change (4xx). */
@@ -141,4 +152,102 @@ export function useEndOtherSessions() {
 export function useDisconnectGithub() {
   const { api } = useSession();
   return useAccountMutation(() => api.disconnectGithub({}));
+}
+
+/** Q&A index state; polls while the index is still being built. */
+export function useAskIndex(id: string) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.askIndex(id),
+    queryFn: ({ signal }) => api.askIndex({ params: { id }, signal }),
+    refetchInterval: (query) =>
+      query.state.data?.state === 'pending' || query.state.data?.state === 'indexing'
+        ? 3000
+        : false,
+  });
+}
+
+export function useConversation(id: string, conversationId: string | null) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.conversation(id, conversationId ?? ''),
+    queryFn: ({ signal }) =>
+      api.conversation({ params: { id, conversationId: conversationId! }, signal }),
+    enabled: !!conversationId,
+    retry: false,
+  });
+}
+
+export function useImpact(id: string, path: string | null, depth: number) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.impact(id, path ?? '', depth),
+    queryFn: ({ signal }) =>
+      api.impact({ params: { id }, query: { path: path!, maxDepth: depth }, signal }),
+    enabled: !!path,
+  });
+}
+
+export function useFileSymbols(id: string, path: string | null) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.symbols(id, path ?? ''),
+    queryFn: ({ signal }) => api.fileSymbols({ params: { id }, query: { path: path! }, signal }),
+    enabled: !!path,
+  });
+}
+
+export function useSymbolImpact(
+  id: string,
+  path: string | null,
+  symbol: string | null,
+  depth: number,
+) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.symbolImpact(id, path ?? '', symbol ?? '', depth),
+    queryFn: ({ signal }) =>
+      api.symbolImpact({
+        params: { id },
+        query: { path: path!, symbol: symbol!, maxDepth: depth },
+        signal,
+      }),
+    enabled: !!path && !!symbol,
+  });
+}
+
+export function useSetupGuide(id: string) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.setup(id),
+    queryFn: ({ signal }) => api.setupGuide({ params: { id }, signal }),
+  });
+}
+
+export function useInterview(id: string) {
+  const { api } = useSession();
+  return useQuery({
+    queryKey: keys.interview(id),
+    queryFn: ({ signal }) => api.interview({ params: { id }, signal }),
+  });
+}
+
+export function usePolishQuestion(id: string) {
+  const { api } = useSession();
+  return useMutation({
+    mutationFn: (questionId: string) =>
+      api.interviewPolish({ params: { id }, body: { questionId } }),
+  });
+}
+
+export function usePullRequest(id: string) {
+  const { api } = useSession();
+  return useMutation({
+    mutationFn: (url: string) => api.pullRequest({ params: { id }, body: { url } }),
+  });
+}
+
+export function useReport(id: string) {
+  const { api } = useSession();
+  return useMutation({ mutationFn: () => api.report({ params: { id } }) });
 }
