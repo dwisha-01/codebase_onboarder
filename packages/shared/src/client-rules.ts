@@ -105,3 +105,9 @@ export function failedStageIndex(progress: number): number {
   for (let i = 0; i < thresholds.length; i++) if (progress >= thresholds[i]!) index = i;
   return index;
 }
+
+// --- Impact ------------------------------------------------------------------------------------
+
+/** Shown with every impact view: an import is not proof that a change breaks the importer. */
+export const IMPACT_NOTE =
+  'A static import relationship does not prove that a change will break the importing file: it depends on what changed and how it is used.';

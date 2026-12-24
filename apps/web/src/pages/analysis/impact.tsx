@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { useMemo } from 'react';
-import { STATIC_REFERENCES_NOTE } from '@onboarder/shared';
+import { IMPACT_NOTE, STATIC_REFERENCES_NOTE } from '@onboarder/shared';
 import { Link, useLocation, useSearch } from 'wouter';
 import { DiagramCanvas, DiagramExportBar, DiagramLegend } from '@/components/diagram-canvas';
 import { FileLink } from '@/components/file-link';
@@ -15,8 +15,7 @@ import { buildImpactDiagram, buildSymbolImpactDiagram, impactLayers } from '@/li
 import { formatNumber } from '@/lib/format';
 import { useFiles, useImpact, useRepoName, useSymbolImpact } from '@/lib/queries';
 
-export const IMPACT_NOTE =
-  'A static import relationship does not prove that a change will break the importing file: it depends on what changed and how it is used.';
+export { IMPACT_NOTE };
 
 function SymbolImpactGraph({
   id,

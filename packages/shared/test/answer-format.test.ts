@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAnswer, parseInline } from './answer-format';
+import { parseAnswer, parseInline } from '../src/answer-format.js';
 
 describe('parseInline', () => {
   it('splits code spans and citations, leaving HTML as text', () => {
