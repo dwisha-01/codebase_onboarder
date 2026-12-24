@@ -1,12 +1,18 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router, type RequestHandler, type Response } from 'express';
-import { apiContract, DEMO_ANALYSIS_ID } from '@onboarder/shared';
+import {
+  apiContract,
+  DEMO_ANALYSIS_ID,
+  type LoginRequest,
+  type SignupRequest,
+} from '@onboarder/shared';
 import type { Config } from '../config.js';
 import type { Logger } from '../logger.js';
 import {
   clearCookie,
   OAUTH_STATE_COOKIE,
   readCookie,
+  readSessionToken,
   SESSION_COOKIE,
   setCookie,
 } from '../auth/cookies.js';
@@ -23,10 +29,10 @@ export function currentUser(res: Response): StoredUser | undefined {
   return res.locals.user as StoredUser | undefined;
 }
 
-/** Reads the session cookie and puts the user (if any) on res.locals. */
+/** Reads the session (cookie or bearer token) and puts the user (if any) on res.locals. */
 export function sessionUser(store: AuthStore): RequestHandler {
   return (req, res, next) => {
-    const token = readCookie(req, SESSION_COOKIE);
+    const token = readSessionToken(req);
     if (token) {
       const user = store.userForSession(token);
       if (user) res.locals.user = user;
@@ -96,6 +102,8 @@ export function authRouter({
   const limiter = rateLimit({ limit: 20, windowMs: 15 * 60_000, name: 'login' });
   router.post(apiContract.login.path, limiter);
   router.post(apiContract.signup.path, limiter);
+  router.post(apiContract.tokenLogin.path, limiter);
+  router.post(apiContract.tokenSignup.path, limiter);
   router.post(apiContract.resetPassword.path, limiter);
   // Reset emails are limited harder: each one can land in someone's inbox.
   router.post(
@@ -117,7 +125,7 @@ export function authRouter({
     };
   });
 
-  registerRoute(router, apiContract.signup, async ({ body, req, res }) => {
+  const signUp = async (body: SignupRequest): Promise<StoredUser> => {
     const user = store.createPasswordUser(body.name, body.email, await hashPassword(body.password));
     if (!user)
       throw new HttpError(
@@ -125,11 +133,10 @@ export function authRouter({
         'email_taken',
         'An account with this email already exists. Log in instead.',
       );
-    startSession(req, res, user);
-    return { user: publicUser(user) };
-  });
+    return user;
+  };
 
-  registerRoute(router, apiContract.login, async ({ body, req, res }) => {
+  const logIn = async (body: LoginRequest): Promise<StoredUser> => {
     const user = store.findByEmail(body.email);
     // Unknown email: still run a hash check so the response time doesn't reveal which emails exist.
     const ok = await verifyPassword(
@@ -142,9 +149,34 @@ export function authRouter({
         'invalid_credentials',
         'That email and password don’t match an account.',
       );
+    return user;
+  };
+
+  /** For the mobile app: the session token in the body, no cookie. */
+  const tokenSession = (user: StoredUser) => {
+    const { token, maxAgeSeconds } = store.createSession(user.id, config.auth.sessionTtlDays);
+    const expiresAt = new Date(Date.now() + maxAgeSeconds * 1000).toISOString();
+    return { user: publicUser(user), token, expiresAt };
+  };
+
+  registerRoute(router, apiContract.signup, async ({ body, req, res }) => {
+    const user = await signUp(body);
     startSession(req, res, user);
     return { user: publicUser(user) };
   });
+
+  registerRoute(router, apiContract.login, async ({ body, req, res }) => {
+    const user = await logIn(body);
+    startSession(req, res, user);
+    return { user: publicUser(user) };
+  });
+
+  registerRoute(router, apiContract.tokenSignup, async ({ body }) =>
+    tokenSession(await signUp(body)),
+  );
+  registerRoute(router, apiContract.tokenLogin, async ({ body }) =>
+    tokenSession(await logIn(body)),
+  );
 
   // Always the same answer, whether or not the email has an account, so it reveals nothing.
   registerRoute(router, apiContract.forgotPassword, ({ body }) => {
@@ -176,7 +208,7 @@ export function authRouter({
   });
 
   registerRoute(router, apiContract.logout, ({ req, res }) => {
-    const token = readCookie(req, SESSION_COOKIE);
+    const token = readSessionToken(req);
     if (token) store.deleteSession(token);
     clearCookie(req, res, SESSION_COOKIE);
     return { ok: true as const };

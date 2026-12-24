@@ -32,6 +32,7 @@ import {
   LogoutResponseSchema,
   MeResponseSchema,
   SignupRequestSchema,
+  TokenAuthResponseSchema,
 } from './schemas/auth.js';
 import { HealthResponseSchema } from './schemas/health.js';
 import { PullRequestRequestSchema, PullRequestResponseSchema } from './schemas/pull-request.js';
@@ -108,6 +109,19 @@ export const apiContract = {
     path: '/api/auth/login',
     body: LoginRequestSchema,
     response: AuthUserResponseSchema,
+  }),
+  tokenSignup: defineEndpoint({
+    method: 'POST',
+    path: '/api/auth/token/signup',
+    body: SignupRequestSchema,
+    response: TokenAuthResponseSchema,
+    successStatus: 201,
+  }),
+  tokenLogin: defineEndpoint({
+    method: 'POST',
+    path: '/api/auth/token/login',
+    body: LoginRequestSchema,
+    response: TokenAuthResponseSchema,
   }),
   logout: defineEndpoint({
     method: 'POST',

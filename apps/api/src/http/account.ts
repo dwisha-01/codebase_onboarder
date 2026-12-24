@@ -3,7 +3,7 @@ import { apiContract } from '@onboarder/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/database.js';
 import type { Logger } from '../logger.js';
-import { clearCookie, readCookie, SESSION_COOKIE } from '../auth/cookies.js';
+import { clearCookie, readSessionToken, SESSION_COOKIE } from '../auth/cookies.js';
 import type { GithubTokenStore } from '../auth/github-tokens.js';
 import { hashPassword, verifyPassword } from '../auth/passwords.js';
 import { publicUser, type AuthStore, type StoredUser } from '../auth/store.js';
@@ -77,12 +77,12 @@ export function accountRouter({
       throw new HttpError(400, 'wrong_password', 'Your current password is not right.');
     store.setPassword(user.id, await hashPassword(body.newPassword));
     // Anyone who knew the old password is signed out everywhere else.
-    store.endOtherSessions(user.id, readCookie(req, SESSION_COOKIE));
+    store.endOtherSessions(user.id, readSessionToken(req));
     return { ok: true as const };
   });
 
   registerRoute(router, apiContract.endOtherSessions, ({ req, res }) => ({
-    ended: store.endOtherSessions(signedIn(res).id, readCookie(req, SESSION_COOKIE)),
+    ended: store.endOtherSessions(signedIn(res).id, readSessionToken(req)),
   }));
 
   registerRoute(router, apiContract.disconnectGithub, ({ res }) => {

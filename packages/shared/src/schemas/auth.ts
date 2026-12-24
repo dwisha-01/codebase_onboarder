@@ -55,6 +55,18 @@ export const LoginRequestSchema = z.object({
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
 export const AuthUserResponseSchema = z.object({ user: AuthUserSchema });
+
+/**
+ * Sign-in for native apps, which can't rely on cookies: the session token comes back in the body
+ * and is sent as `Authorization: Bearer <token>` afterwards. Same session as the cookie one.
+ */
+export const TokenAuthResponseSchema = z.object({
+  user: AuthUserSchema,
+  token: z.string(),
+  /** ISO time when the session ends. */
+  expiresAt: z.string(),
+});
+export type TokenAuthResponse = z.infer<typeof TokenAuthResponseSchema>;
 export const LogoutResponseSchema = z.object({ ok: z.literal(true) });
 
 export const OkResponseSchema = z.object({ ok: z.literal(true) });

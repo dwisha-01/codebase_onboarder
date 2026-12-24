@@ -20,6 +20,19 @@ export function readCookie(req: Request, name: string): string | null {
   return null;
 }
 
+const BEARER = /^Bearer ([A-Za-z0-9_-]{20,200})$/;
+
+/**
+ * The session token of a request: the browser's cookie, or `Authorization: Bearer <token>` from
+ * the mobile app (which can't rely on cookies).
+ */
+export function readSessionToken(req: Request): string | null {
+  const cookie = readCookie(req, SESSION_COOKIE);
+  if (cookie) return cookie;
+  const match = BEARER.exec(req.headers.authorization?.trim() ?? '');
+  return match ? match[1]! : null;
+}
+
 /** HttpOnly, SameSite=Lax (no cross-site POSTs carry it), Secure whenever the request is HTTPS. */
 export function setCookie(
   req: Request,
