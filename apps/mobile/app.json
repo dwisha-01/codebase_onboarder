@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Codebase Onboarder",
+    "slug": "codebase-onboarder",
+    "scheme": "onboarder",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#ffffff",
+    "android": {
+      "package": "com.dwisha.codebaseonboarder",
+      "edgeToEdgeEnabled": true
+    },
+    "ios": {
+      "bundleIdentifier": "com.dwisha.codebaseonboarder"
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

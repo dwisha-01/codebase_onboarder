@@ -26,3 +26,8 @@ playwright/.auth/
 
 # Session saved by the browser tests on each run
 apps/web/playwright/.auth/
+
+# Expo
+apps/mobile/.expo/
+apps/mobile/dist/
+apps/mobile/expo-env.d.ts

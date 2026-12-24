@@ -13,6 +13,8 @@ onlyBuiltDependencies:
 # The tree-sitter grammar packages would compile native Node bindings; we only use their
 # prebuilt .wasm files (via web-tree-sitter), so their build scripts are skipped.
 ignoredBuiltDependencies:
+  # Expo's file watcher; its prebuilt binary comes from an optional package, no build needed.
+  - '@parcel/watcher'
   - protobufjs
   - tree-sitter
   - tree-sitter-go

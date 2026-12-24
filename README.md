@@ -179,6 +179,9 @@ same commit is reused across users but linked to each one, and other users' anal
   limited per client, and an unknown email takes as long to reject as a wrong password.
 - Sessions are random 256-bit tokens in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS); only their
   SHA-256 is stored, and logging out deletes the session on the server.
+- The mobile app can't rely on cookies, so it signs in with `POST /api/auth/token/login` (or `/token/signup`):
+  same check and rate limit, but the token comes back in the body and is sent as `Authorization: Bearer <token>`.
+  It is the same kind of session (hash stored, logout deletes it); the server accepts the cookie or the header.
 - GitHub sign-in uses a one-time `state` cookie, asks only for `read:user`, matches accounts by GitHub's numeric id
   (never by email), and does not keep the GitHub token.
 
@@ -253,6 +256,8 @@ smoke test on Ubuntu, and builds and starts the Docker images.
 | Method | Path                                                                      | Purpose                                                                                                                                                                                          |
 | ------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | GET    | `/healthz`                                                                | Storage, git and model status                                                                                                                                                                    |
+| POST   | `/api/auth/token/login`                                                   | Mobile sign-in: `{ user, token, expiresAt }` in the body, no cookie                                                                                                                              |
+| POST   | `/api/auth/token/signup`                                                  | Mobile sign-up, same answer                                                                                                                                                                      |
 | POST   | `/api/repositories/analyze`                                               | Body `{ "url": "https://github.com/owner/name", "ref"?: "v1" }` -> `202 { analysisId, reused }` (`reused`: same commit already analyzed)                                                         |
 | GET    | `/api/repositories/:id/status`                                            | `{ stage, progress, error, attempts, canRetry, updatedAt }`                                                                                                                                      |
 | POST   | `/api/repositories/:id/retry`                                             | Re-runs a failed analysis -> `202`                                                                                                                                                               |
@@ -284,6 +289,26 @@ read APIs never recompute them. Type-only imports (TS `import type`, Python
 `if TYPE_CHECKING:`) stay in the graph but are not counted as cycles. Each job shallow-clones into `DATA_DIR/tmp` (deleted when the job ends,
 whatever the outcome), scans with the limits from `.env`, keeps full text of source/doc/config files under
 `DATA_DIR/repos/<analysisId>/files`, and records why every other file was omitted.
+
+## Mobile app
+
+`apps/mobile` is an Expo (React Native) app for the same server: log in, analyze a repository, follow its
+progress, and read the overview and files on your phone. It reuses `packages/shared` (schemas, typed client, form
+and polling rules), so it talks to the API exactly like the web app. It is being built in steps; this is step 1.
+
+To try it with Expo Go (install it from the Play Store or App Store; it must support Expo SDK 58):
+
+```powershell
+# Terminal 1, at the repo root: the web app and API, reachable from your phone on the same Wi-Fi
+pnpm dev:lan
+# Terminal 2
+cd apps/mobile
+pnpm start
+```
+
+Scan the QR code with Expo Go (Android) or the Camera app (iPhone). In the app's Settings enter
+`http://<your computer's IP>:5173` (find the IP with `ipconfig`, "IPv4 Address"), tap **Test connection**, then
+**Save**. If Windows asks whether Node.js may use the network, allow it for private networks.
 
 ## Static code analysis
 

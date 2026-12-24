@@ -15,6 +15,8 @@ export default tseslint.config(
       'demo/sample-repo/**',
       'apps/web/playwright-report/**',
       'apps/web/test-results/**',
+      'apps/mobile/.expo/**',
+      'apps/mobile/dist/**',
     ],
   },
   js.configs.recommended,
@@ -52,6 +54,23 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
+  },
+  {
+    // The mobile app (Expo / React Native).
+    files: ['apps/mobile/**/*.{ts,tsx}'],
+    languageOptions: { globals: { ...globals.es2021, __DEV__: 'readonly' } },
+    plugins: { 'react-hooks': reactHooks },
+    rules: reactHooks.configs.recommended.rules,
+  },
+  {
+    // Expo, Metro, Babel and Jest read these CommonJS config files in Node.
+    files: ['apps/mobile/*.js'],
+    languageOptions: { globals: globals.node, sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    files: ['apps/mobile/**/*.test.{ts,tsx}', 'apps/mobile/jest.setup.ts'],
+    languageOptions: { globals: globals.jest },
   },
   {
     // shadcn/ui primitives export variant helpers next to components by design.

@@ -6,3 +6,5 @@ pnpm-lock.yaml
 demo/sample-repo
 playwright-report
 test-results
+apps/mobile/.expo
+apps/mobile/dist
