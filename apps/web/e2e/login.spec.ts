@@ -18,8 +18,8 @@ test('sign up, log out, get sent to login from a deep link, log back in and land
   await page.getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login$/);
 
-  await page.goto('/system');
-  await expect(page).toHaveURL(/\/login\?next=%2Fsystem$/);
+  await page.goto('/settings');
+  await expect(page).toHaveURL(/\/login\?next=%2Fsettings$/);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill('wrong password');
   await page.getByRole('button', { name: 'Log in' }).click();
@@ -27,6 +27,6 @@ test('sign up, log out, get sent to login from a deep link, log back in and land
 
   await page.getByLabel('Password', { exact: true }).fill('login test password');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page).toHaveURL(/\/system$/);
-  await expect(page.getByRole('heading', { name: 'Status', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole('heading', { name: 'Account settings', exact: true })).toBeVisible();
 });

@@ -13,9 +13,7 @@ gained a `startHere` block (most-connected files and top endpoints) for the new 
 
 Type is IBM Plex Sans for the interface and Plex Mono for code paths. Both are self-hosted
 through `@fontsource`, so no font CDN is needed. Labels use sentence case, never all caps. The
-home page explains the three steps and shows a small sketch of a repository map. The Status page
-says in plain words what works and how to turn on the rest, with the server internals folded
-under "Technical details".
+home page explains the three steps and shows a small sketch of a repository map.
 
 - **One source of tokens:** `apps/web/src/design/tokens.ts` holds colors (light and dark values),
   the type scale, spacing, radius, shadows and motion. `injectTokens()` writes them as CSS

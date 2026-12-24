@@ -208,7 +208,8 @@ and warns when the analysis isn't of the PR's base commit.
 ## Ask models
 
 `ASK_MODEL=small` (default) uses Qwen2.5-Coder 0.5B; `ASK_MODEL=large` uses the 1.5B model (one 1.9 GB file; three times the parameters,
-so answers take noticeably longer on a laptop CPU; it gets a 150 s limit instead of 60 s). After switching, run `pnpm models:download`.
+so answers take noticeably longer on a laptop CPU; it gets a 150 s limit instead of 60 s). After switching, run `pnpm models:download`
+and restart; `GET /healthz` reports which model is loaded.
 Retrieval also indexes test files by meaning and adds files connected by imports to the best matches, so
 cross-file questions get both sides of a call.
 
@@ -358,7 +359,6 @@ Ollama) behind the `GenerationProvider` interface.
 | Route                                           | What it shows                                                                                         |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `/`                                             | Analyze form (same URL/ref rules as the server), three examples, recent analyses, system status badge |
-| `/system`                                       | API, storage, git and model status with fix commands                                                  |
 | `/analysis/:id`                                 | Redirects to `/analysis/:id/overview`                                                                 |
 | `/analysis/:id/overview`                        | Dashboard: stat cards, language bar, technologies, and "Start here" (entry points, hubs, endpoints)   |
 | `/analysis/:id/files?path=src/a.ts&line=12-20`  | File tree and viewer; the deep link opens the file and highlights the lines                           |

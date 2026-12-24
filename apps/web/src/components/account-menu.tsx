@@ -1,4 +1,4 @@
-import { Activity, LogOut, Settings } from 'lucide-react';
+import { LogOut, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useLogout, useMe } from '@/lib/auth';
@@ -12,7 +12,7 @@ function initials(name: string): string {
   );
 }
 
-/** Signed-in user's menu: who you are, the status page, and sign out. */
+/** Signed-in user's menu: who you are, account settings, and sign out. */
 export function AccountMenu() {
   const me = useMe();
   const logout = useLogout();
@@ -74,9 +74,6 @@ export function AccountMenu() {
           <div className="flex flex-col pt-1.5">
             <Link href="/settings" role="menuitem" className={item} onClick={() => setOpen(false)}>
               <Settings className="size-4" aria-hidden="true" /> Account settings
-            </Link>
-            <Link href="/system" role="menuitem" className={item} onClick={() => setOpen(false)}>
-              <Activity className="size-4" aria-hidden="true" /> Status
             </Link>
             <button
               type="button"

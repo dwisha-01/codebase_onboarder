@@ -6,7 +6,6 @@ import { AccountMenu } from '@/components/account-menu';
 import { AuthGate } from '@/components/auth-gate';
 import { KeyboardShortcuts } from '@/components/keyboard-shortcuts';
 import { LogoMark } from '@/components/logo';
-import { SystemBadge } from '@/components/system-badge';
 import { ThemeProvider } from '@/components/theme-provider';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Toaster } from '@/components/toaster';
@@ -20,7 +19,6 @@ import { ForgotPasswordPage, LoginPage, ResetPasswordPage, SignupPage } from '@/
 import { SettingsPage } from '@/pages/settings';
 import { HomePage } from '@/pages/home';
 import { NotFoundPage } from '@/pages/not-found';
-import { SystemPage } from '@/pages/system';
 
 function HeaderLink({
   href,
@@ -87,7 +85,6 @@ function Header() {
           </nav>
         )}
         <div className="ml-auto flex items-center gap-0.5">
-          {signedIn && <SystemBadge />}
           {signedIn && <KeyboardShortcuts />}
           <ThemeToggle />
           <AccountMenu />
@@ -134,7 +131,6 @@ export function App() {
                   <Route path="/reset-password" component={ResetPasswordPage} />
                   <Route path="/settings" component={SettingsPage} />
                   <Route path="/" component={HomePage} />
-                  <Route path="/system" component={SystemPage} />
                   <Route path="/analysis/:id">
                     {(params) => <Redirect to={`/analysis/${params.id}/overview`} replace />}
                   </Route>
