@@ -14,6 +14,7 @@
     "@expo-google-fonts/ibm-plex-sans": "0.4.1",
     "@expo/log-box": "58.0.16",
     "@expo/metro-runtime": "58.0.19",
+    "@onboarder/diagrams": "workspace:*",
     "@onboarder/shared": "workspace:*",
     "@tanstack/react-query": "5.108.9",
     "expo": "58.1.5",

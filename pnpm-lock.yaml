@@ -126,6 +126,9 @@ importers:
       '@expo/metro-runtime':
         specifier: 58.0.19
         version: 58.0.19(@expo/log-box@58.0.16)(expo@58.1.5)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.21)(@react-native/metro-config@0.88.2(@babel/core@7.29.21))(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
+      '@onboarder/diagrams':
+        specifier: workspace:*
+        version: link:../../packages/diagrams
       '@onboarder/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -211,15 +214,15 @@ importers:
 
   apps/web:
     dependencies:
-      '@dagrejs/dagre':
-        specifier: 3.1.5
-        version: 3.1.5
       '@fontsource/ibm-plex-mono':
         specifier: 5.3.2
         version: 5.3.2
       '@fontsource/ibm-plex-sans':
         specifier: 5.3.1
         version: 5.3.1
+      '@onboarder/diagrams':
+        specifier: workspace:*
+        version: link:../../packages/diagrams
       '@onboarder/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -299,6 +302,15 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.20.8)(jsdom@31.3.0(@noble/hashes@1.8.2))(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16))
+
+  packages/diagrams:
+    dependencies:
+      '@dagrejs/dagre':
+        specifier: 3.1.5
+        version: 3.1.5
+      '@onboarder/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/shared:
     dependencies:
