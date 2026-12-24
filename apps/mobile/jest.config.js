@@ -2,6 +2,10 @@
 module.exports = {
   preset: 'jest-expo',
   setupFiles: ['<rootDir>/jest.setup.ts'],
+  // The first React Native render of a run is slow while every worker is still compiling
+  // (over 5 s on a Windows laptop), so tests get 30 s and use half the CPU cores.
+  testTimeout: 30_000,
+  maxWorkers: '50%',
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     // packages/shared imports its own files with `.js` specifiers (Node ESM style).
