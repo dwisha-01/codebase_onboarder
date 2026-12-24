@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXAMPLE_REPOSITORIES, validateAnalyzeForm } from './validation';
+import { EXAMPLE_REPOSITORIES, validateAnalyzeForm } from '../src/client-rules.js';
 
 describe('validateAnalyzeForm (same rules as the server)', () => {
   it('accepts a plain GitHub URL with or without a ref', () => {

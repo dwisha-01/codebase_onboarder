@@ -1,5 +1,5 @@
 import { Check, Loader2, RotateCw, X } from 'lucide-react';
-import { STAGE_ORDER, type AnalysisStatus } from '@onboarder/shared';
+import { failedStageIndex, STAGE_ORDER, STAGE_TEXT, type AnalysisStatus } from '@onboarder/shared';
 import { ErrorState } from '@/components/states';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,29 +7,12 @@ import { Progress } from '@/components/ui/progress';
 import { useRetryAnalysis } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
-const STAGE_TEXT: Record<string, string> = {
-  queued: 'Waiting for a free worker',
-  cloning: 'Shallow-cloning the repository',
-  scanning: 'Scanning and classifying files',
-  analyzing: 'Parsing code: symbols, imports, endpoints',
-  graphing: 'Building the dependency graph and search index',
-  chunking: 'Splitting code for Q&A',
-  embedding: 'Computing embeddings for Q&A',
-  ready: 'Done',
-};
-
-/** Where a failed analysis stopped: the stage after the last one its progress value had passed. */
-function failedAt(progress: number): number {
-  const thresholds = [0, 0.02, 0.15, 0.35, 0.55, 0.6, 0.7, 1];
-  let index = 0;
-  for (let i = 0; i < thresholds.length; i++) if (progress >= thresholds[i]!) index = i;
-  return index;
-}
-
 export function ProgressScreen({ status }: { status: AnalysisStatus }) {
   const retry = useRetryAnalysis(status.analysisId);
   const failed = status.stage === 'failed';
-  const currentIndex = failed ? failedAt(status.progress) : STAGE_ORDER.indexOf(status.stage);
+  const currentIndex = failed
+    ? failedStageIndex(status.progress)
+    : STAGE_ORDER.indexOf(status.stage);
   const percent = Math.round(status.progress * 100);
 
   return (

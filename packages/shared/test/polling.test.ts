@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_POLL_MS, MAX_ERROR_BACKOFF_MS, MAX_IDLE_BACKOFF_MS, nextPollDelay } from './polling';
+import {
+  BASE_POLL_MS,
+  MAX_ERROR_BACKOFF_MS,
+  MAX_IDLE_BACKOFF_MS,
+  nextPollDelay,
+} from '../src/client-rules.js';
 
 const base = { stage: 'cloning' as const, consecutiveErrors: 0, unchangedPolls: 0 };
 
