@@ -19,6 +19,13 @@ import {
 import { dummyPasswordHash, hashPassword, verifyPassword } from '../auth/passwords.js';
 import type { GithubTokenStore } from '../auth/github-tokens.js';
 import { publicUser, type AuthStore, type StoredUser } from '../auth/store.js';
+import {
+  appUrl,
+  isAppReturnUrl,
+  isChallenge,
+  MobileAuthFlows,
+  type MobileFlow,
+} from '../auth/mobile-flows.js';
 import { passwordResetEmail, type Mailer } from '../mail/mailer.js';
 import { HttpError } from './errors.js';
 import { rateLimit } from './rate-limit.js';
@@ -84,6 +91,8 @@ export interface AuthRouterDeps {
   githubTokens: GithubTokenStore;
   /** Injected in tests; GitHub's OAuth endpoints are called with it. */
   fetch?: typeof fetch;
+  /** Pending mobile GitHub sign-ins (injected in tests to control the clock). */
+  mobileFlows?: MobileAuthFlows;
 }
 
 /** Reset links work for this long, once. */
@@ -96,6 +105,7 @@ export function authRouter({
   mailer,
   githubTokens,
   fetch: fetchImpl = fetch,
+  mobileFlows = new MobileAuthFlows(),
 }: AuthRouterDeps): Router {
   const router = Router();
   // Password guessing is limited per client; the scrypt cost slows each attempt as well.
@@ -104,6 +114,7 @@ export function authRouter({
   router.post(apiContract.signup.path, limiter);
   router.post(apiContract.tokenLogin.path, limiter);
   router.post(apiContract.tokenSignup.path, limiter);
+  router.post(apiContract.tokenGithub.path, limiter);
   router.post(apiContract.resetPassword.path, limiter);
   // Reset emails are limited harder: each one can land in someone's inbox.
   router.post(
@@ -178,6 +189,26 @@ export function authRouter({
     tokenSession(await logIn(body)),
   );
 
+  // Mobile GitHub sign-in, step 3: trade the one-time code (+ PKCE verifier) for a session.
+  registerRoute(router, apiContract.tokenGithub, ({ body }) => {
+    const userId = mobileFlows.redeemCode(body.code, body.verifier);
+    const user = userId ? store.findById(userId) : null;
+    if (!user)
+      throw new HttpError(
+        400,
+        'invalid_github_code',
+        'This GitHub sign-in expired or was already used. Try again.',
+      );
+    return tokenSession(user);
+  });
+
+  // Mobile "connect GitHub for private repositories": a one-time code for the in-app browser.
+  registerRoute(router, apiContract.githubMobileLink, ({ res }) => {
+    const user = currentUser(res);
+    if (!user) throw new HttpError(401, 'login_required', 'Log in to continue.');
+    return { link: mobileFlows.issueLink(user.id) };
+  });
+
   // Always the same answer, whether or not the email has an account, so it reveals nothing.
   registerRoute(router, apiContract.forgotPassword, ({ body }) => {
     const user = store.findByEmail(body.email);
@@ -228,11 +259,30 @@ export function authRouter({
       );
     // "private": a signed-in user grants access to their private repositories (repo scope).
     const intent = req.query.intent === 'private' ? 'private' : 'signin';
-    if (intent === 'private' && !currentUser(res)) {
+    let mobile: MobileFlow | null = null;
+    if (req.query.client === 'mobile') {
+      const returnUrl = req.query.return;
+      if (!isAppReturnUrl(returnUrl))
+        throw new HttpError(
+          400,
+          'invalid_return_url',
+          'The app address to come back to is not valid.',
+        );
+      if (intent === 'signin') {
+        if (!isChallenge(req.query.challenge))
+          return res.redirect(302, appUrl(returnUrl, { error: 'github' }));
+        mobile = { returnUrl, intent, challenge: req.query.challenge };
+      } else {
+        const userId = mobileFlows.redeemLink(req.query.link);
+        if (!userId) return res.redirect(302, appUrl(returnUrl, { github: 'expired' }));
+        mobile = { returnUrl, intent, userId };
+      }
+    } else if (intent === 'private' && !currentUser(res)) {
       res.redirect(302, `${config.auth.publicWebUrl}/login?next=%2Fsettings`);
       return;
     }
     const state = randomBytes(24).toString('base64url');
+    if (mobile) mobileFlows.start(state, mobile);
     const next = safeNext(req.query.next);
     setCookie(req, res, OAUTH_STATE_COOKIE, `${state}|${next}|${intent}`, {
       maxAgeSeconds: 600,
@@ -250,15 +300,25 @@ export function authRouter({
 
   router.get('/api/auth/github/callback', async (req, res) => {
     const github = config.auth.github;
-    const fail = (reason: string) => {
-      logger.warn({ reason }, 'GitHub sign-in failed');
-      res.redirect(302, `${config.auth.publicWebUrl}/login?error=github`);
-    };
     const saved = readCookie(req, OAUTH_STATE_COOKIE);
     clearCookie(req, res, OAUTH_STATE_COOKIE, STATE_PATH);
-    if (!github) return fail('not configured');
     const [expected, next, intent] = (saved ?? '').split('|');
     const state = typeof req.query.state === 'string' ? req.query.state : '';
+    // A sign-in started by the mobile app goes back to the app, never to a web page.
+    const mobile = state ? mobileFlows.finish(state) : null;
+    const fail = (reason: string) => {
+      logger.warn({ reason, mobile: !!mobile }, 'GitHub sign-in failed');
+      res.redirect(
+        302,
+        mobile
+          ? appUrl(
+              mobile.returnUrl,
+              mobile.intent === 'private' ? { github: 'failed' } : { error: 'github' },
+            )
+          : `${config.auth.publicWebUrl}/login?error=github`,
+      );
+    };
+    if (!github) return fail('not configured');
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     if (
       !expected ||
@@ -300,15 +360,20 @@ export function authRouter({
         return fail('profile request refused');
 
       if (intent === 'private') {
-        const signedIn = currentUser(res);
+        const signedIn = mobile?.userId ? store.findById(mobile.userId) : currentUser(res);
         if (!signedIn) return fail('connect without a session');
-        const settings = `${config.auth.publicWebUrl}/settings`;
-        if (!store.linkGithub(signedIn.id, String(profile.id), profile.login))
-          return res.redirect(302, `${settings}?github=taken`);
+        const back = (result: string) =>
+          res.redirect(
+            302,
+            mobile
+              ? appUrl(mobile.returnUrl, { github: result })
+              : `${config.auth.publicWebUrl}/settings?github=${result}`,
+          );
+        if (!store.linkGithub(signedIn.id, String(profile.id), profile.login)) return back('taken');
         const scopes = (tokenBody.scope ?? '').split(/[,\s]+/).filter(Boolean);
-        if (!scopes.includes('repo')) return res.redirect(302, `${settings}?github=no-access`);
+        if (!scopes.includes('repo')) return back('no-access');
         githubTokens.save(signedIn.id, tokenBody.access_token, scopes, profile.login);
-        return res.redirect(302, `${settings}?github=connected`);
+        return back('connected');
       }
 
       const user = store.upsertGithubUser(
@@ -316,6 +381,13 @@ export function authRouter({
         profile.login,
         profile.name?.trim() || profile.login,
       );
+      if (mobile?.challenge) {
+        // No cookie for the app: a one-time code it trades (with its verifier) for a session.
+        return res.redirect(
+          302,
+          appUrl(mobile.returnUrl, { code: mobileFlows.issueCode(user.id, mobile.challenge) }),
+        );
+      }
       startSession(req, res, user);
       res.redirect(302, `${config.auth.publicWebUrl}${safeNext(next)}`);
     } catch (error) {

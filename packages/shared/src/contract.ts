@@ -33,6 +33,8 @@ import {
   MeResponseSchema,
   SignupRequestSchema,
   TokenAuthResponseSchema,
+  TokenGithubRequestSchema,
+  GithubMobileLinkResponseSchema,
 } from './schemas/auth.js';
 import { HealthResponseSchema } from './schemas/health.js';
 import { PullRequestRequestSchema, PullRequestResponseSchema } from './schemas/pull-request.js';
@@ -122,6 +124,17 @@ export const apiContract = {
     path: '/api/auth/token/login',
     body: LoginRequestSchema,
     response: TokenAuthResponseSchema,
+  }),
+  tokenGithub: defineEndpoint({
+    method: 'POST',
+    path: '/api/auth/token/github',
+    body: TokenGithubRequestSchema,
+    response: TokenAuthResponseSchema,
+  }),
+  githubMobileLink: defineEndpoint({
+    method: 'POST',
+    path: '/api/auth/github/mobile-link',
+    response: GithubMobileLinkResponseSchema,
   }),
   logout: defineEndpoint({
     method: 'POST',

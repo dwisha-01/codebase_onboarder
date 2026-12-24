@@ -67,6 +67,16 @@ export const TokenAuthResponseSchema = z.object({
   expiresAt: z.string(),
 });
 export type TokenAuthResponse = z.infer<typeof TokenAuthResponseSchema>;
+
+/** Mobile GitHub sign-in: the one-time code from the link back to the app, and the PKCE verifier. */
+export const TokenGithubRequestSchema = z.object({
+  code: z.string().min(20).max(100),
+  verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/, { message: 'Invalid verifier.' }),
+});
+export type TokenGithubRequest = z.infer<typeof TokenGithubRequestSchema>;
+
+/** One-time code that lets the mobile app's in-app browser connect GitHub for this user. */
+export const GithubMobileLinkResponseSchema = z.object({ link: z.string() });
 export const LogoutResponseSchema = z.object({ ok: z.literal(true) });
 
 export const OkResponseSchema = z.object({ ok: z.literal(true) });
