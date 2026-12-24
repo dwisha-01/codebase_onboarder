@@ -67,7 +67,26 @@ export const radius = { sm: 6, md: 10, lg: 14, full: 999 } as const;
 export const type = { xs: 12, sm: 14, md: 16, lg: 18, xl: 22, xxl: 28 } as const;
 /** Smallest comfortable touch target (Android and iOS guidance). */
 export const TOUCH = 48;
-export const MONO = 'monospace';
+/** IBM Plex, as on the web app (bundled with the app; loaded in the root layout). */
+export const FONTS = {
+  regular: 'IBMPlexSans_400Regular',
+  medium: 'IBMPlexSans_500Medium',
+  semibold: 'IBMPlexSans_600SemiBold',
+  bold: 'IBMPlexSans_700Bold',
+  mono: 'IBMPlexMono_400Regular',
+} as const;
+export const MONO = FONTS.mono;
+
+/** Android ignores fontWeight with custom fonts, so each weight is its own font file. */
+export function fontFor(weight: '400' | '500' | '600' | '700' | undefined): string {
+  return weight === '700'
+    ? FONTS.bold
+    : weight === '600'
+      ? FONTS.semibold
+      : weight === '500'
+        ? FONTS.medium
+        : FONTS.regular;
+}
 
 export interface Theme {
   dark: boolean;

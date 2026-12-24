@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createClient, createStreamingClient, type Connection } from './api';
+import { githubStartUrl, makePkce, openGithub, returnUrl } from './github-auth';
 import { KEYS, readValue, writeValue } from './storage';
 
 export interface Session {
@@ -23,6 +24,8 @@ export interface Session {
   saveServer: (serverUrl: string, apiKey: string | null) => Promise<void>;
   signIn: (body: LoginRequest) => Promise<AuthUser>;
   signUp: (body: SignupRequest) => Promise<AuthUser>;
+  /** GitHub in an in-app browser; null when the user closed it. */
+  signInWithGithub: () => Promise<AuthUser | null>;
   signOut: () => Promise<void>;
   /** Forget the token without calling the server (it was rejected as expired or unknown). */
   dropToken: () => Promise<void>;
@@ -105,6 +108,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [api, setToken],
   );
 
+  const signInWithGithub = useCallback(async () => {
+    const pkce = await makePkce();
+    const returnTo = returnUrl();
+    const back = await openGithub(
+      githubStartUrl(connection.serverUrl, {
+        intent: 'signin',
+        challenge: pkce.challenge,
+        returnTo,
+      }),
+      returnTo,
+    );
+    if (!back) return null;
+    if (!back.code) throw new Error('GitHub sign-in didn’t finish. Try again.');
+    const result = await api.tokenGithub({ body: { code: back.code, verifier: pkce.verifier } });
+    await setToken(result.token);
+    return result.user;
+  }, [api, connection.serverUrl, setToken]);
+
   const signOut = useCallback(async () => {
     try {
       await api.logout({});
@@ -127,12 +148,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       saveServer,
       signIn,
       signUp,
+      signInWithGithub,
       signOut,
       dropToken,
     }),
-    [ready, connection, api, stream, saveServer, signIn, signUp, signOut, dropToken],
+    [
+      ready,
+      connection,
+      api,
+      stream,
+      saveServer,
+      signIn,
+      signUp,
+      signInWithGithub,
+      signOut,
+      dropToken,
+    ],
   );
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  // Screens start once the saved address and token are read (a few milliseconds), so no
+  // request ever goes out without them.
+  return <SessionContext.Provider value={value}>{ready ? children : null}</SessionContext.Provider>;
 }
 
 export function useSession(): Session {

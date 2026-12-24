@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { useTheme } from '@/lib/theme';
+import { FONTS, useTheme } from '@/lib/theme';
 
 export default function AnalysisLayout() {
   const { colors } = useTheme();
@@ -8,7 +8,7 @@ export default function AnalysisLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: colors.background },
         headerTintColor: colors.foreground,
-        headerTitleStyle: { fontWeight: '600' },
+        headerTitleStyle: { fontFamily: FONTS.semibold },
         headerShadowVisible: false,
         contentStyle: { backgroundColor: colors.background },
       }}

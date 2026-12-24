@@ -1,11 +1,19 @@
 import { ApiError } from '@onboarder/shared';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { testQueryClient } from '@/test-utils/query-client';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import type { ReactNode } from 'react';
 import { authHeaders } from '@/lib/api';
 import { isSignedOutError, SessionProvider, useSession } from '@/lib/session';
 import { KEYS, writeValue } from '@/lib/storage';
+import * as Crypto from 'expo-crypto';
+import * as WebBrowser from 'expo-web-browser';
+import { base64ToBase64Url } from '@/lib/base64url';
+
+jest.mock('expo-linking', () => ({
+  createURL: (path: string) => `exp://10.0.0.5:8081/--/${path}`,
+}));
 
 const USER = { id: 'u1', name: 'Ada', email: 'ada@example.com', githubLogin: null };
 const TOKEN = 'a'.repeat(43);
@@ -25,7 +33,7 @@ function mockServer(handler: (url: string, init: RequestInit) => Promise<Respons
 }
 
 function wrapper({ children }: { children: ReactNode }) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = testQueryClient();
   return (
     <QueryClientProvider client={client}>
       <SessionProvider>{children}</SessionProvider>
@@ -101,6 +109,52 @@ describe('auth token handling', () => {
     expect(result.current.token).toBeNull();
     expect(await SecureStore.getItemAsync(KEYS.sessionToken)).toBeNull();
     expect(await SecureStore.getItemAsync(KEYS.apiKey)).toBeNull();
+  });
+
+  it('signs in with GitHub: in-app browser, one-time code, then the token endpoint with the verifier', async () => {
+    const open = WebBrowser.openAuthSessionAsync as jest.Mock;
+    open.mockImplementation(async (start: string, returnTo: string) => {
+      const url = new URL(start);
+      expect(url.pathname).toBe('/api/auth/github');
+      expect(url.searchParams.get('client')).toBe('mobile');
+      expect(url.searchParams.get('challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(returnTo).toBe('exp://10.0.0.5:8081/--/auth');
+      return { type: 'success', url: `${returnTo}?code=${'c'.repeat(43)}` };
+    });
+    mockServer(() =>
+      json(200, { user: USER, token: TOKEN, expiresAt: '2030-01-01T00:00:00.000Z' }),
+    );
+    const { result } = await setup();
+    let user: unknown;
+    await act(async () => {
+      user = await result.current.signInWithGithub();
+    });
+    expect(user).toEqual(USER);
+    expect(calls[0]!.url).toBe('http://192.168.1.20:5173/api/auth/token/github');
+    const body = JSON.parse(String(calls[0]!.init.body)) as { code: string; verifier: string };
+    expect(body.code).toBe('c'.repeat(43));
+    const sent = new URL(open.mock.calls[0]![0] as string).searchParams.get('challenge');
+    const digest = await Crypto.digestStringAsync(
+      Crypto.CryptoDigestAlgorithm.SHA256,
+      body.verifier,
+    );
+    expect(base64ToBase64Url(digest)).toBe(sent);
+    expect(await SecureStore.getItemAsync(KEYS.sessionToken)).toBe(TOKEN);
+  });
+
+  it('does nothing when the GitHub window is closed, and explains a failed sign-in', async () => {
+    const open = WebBrowser.openAuthSessionAsync as jest.Mock;
+    mockServer(() => json(500, {}));
+    const { result } = await setup();
+    open.mockResolvedValueOnce({ type: 'cancel' });
+    await act(async () => {
+      expect(await result.current.signInWithGithub()).toBeNull();
+    });
+    open.mockResolvedValueOnce({ type: 'success', url: 'onboarder://auth?error=github' });
+    await act(async () => {
+      await expect(result.current.signInWithGithub()).rejects.toThrow('didn’t finish');
+    });
+    expect(calls).toHaveLength(0);
   });
 
   it('treats 401 as signed out, but not a wrong password', () => {

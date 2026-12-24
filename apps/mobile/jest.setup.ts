@@ -12,3 +12,22 @@ jest.mock('expo-secure-store', () => {
     __reset: () => store.clear(),
   };
 });
+
+// Native modules the GitHub sign-in uses; tests that need them control their answers.
+jest.mock('expo-crypto', () => {
+  const crypto = jest.requireActual('node:crypto');
+  return {
+    CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+    CryptoEncoding: { BASE64: 'base64' },
+    getRandomBytes: (n: number) => new Uint8Array(crypto.randomBytes(n)),
+    digestStringAsync: async (_alg: string, text: string) =>
+      crypto.createHash('sha256').update(text).digest('base64'),
+  };
+});
+jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn() }));
+
+// Safe-area insets without a native view (the library ships this mock for tests).
+jest.mock(
+  'react-native-safe-area-context',
+  () => jest.requireActual('react-native-safe-area-context/jest/mock').default,
+);

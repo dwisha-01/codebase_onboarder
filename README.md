@@ -258,6 +258,7 @@ smoke test on Ubuntu, and builds and starts the Docker images.
 | GET    | `/healthz`                                                                | Storage, git and model status                                                                                                                                                                    |
 | POST   | `/api/auth/token/login`                                                   | Mobile sign-in: `{ user, token, expiresAt }` in the body, no cookie                                                                                                                              |
 | POST   | `/api/auth/token/signup`                                                  | Mobile sign-up, same answer                                                                                                                                                                      |
+| POST   | `/api/auth/token/github`                                                  | Mobile GitHub sign-in: one-time code + PKCE verifier -> `{ user, token, expiresAt }`                                                                                                             |
 | POST   | `/api/repositories/analyze`                                               | Body `{ "url": "https://github.com/owner/name", "ref"?: "v1" }` -> `202 { analysisId, reused }` (`reused`: same commit already analyzed)                                                         |
 | GET    | `/api/repositories/:id/status`                                            | `{ stage, progress, error, attempts, canRetry, updatedAt }`                                                                                                                                      |
 | POST   | `/api/repositories/:id/retry`                                             | Re-runs a failed analysis -> `202`                                                                                                                                                               |
@@ -294,7 +295,7 @@ whatever the outcome), scans with the limits from `.env`, keeps full text of sou
 
 `apps/mobile` is an Expo (React Native) app for the same server: log in, analyze a repository, follow its
 progress, and read the overview and files on your phone. It reuses `packages/shared` (schemas, typed client, form
-and polling rules), so it talks to the API exactly like the web app. It is being built in steps; this is step 1.
+and polling rules), so it talks to the API exactly like the web app. It is being built in steps.
 
 To try it with Expo Go (install it from the Play Store or App Store; it must support Expo SDK 58):
 
@@ -309,6 +310,14 @@ pnpm start
 Scan the QR code with Expo Go (Android) or the Camera app (iPhone). In the app's Settings enter
 `http://<your computer's IP>:5173` (find the IP with `ipconfig`, "IPv4 Address"), tap **Test connection**, then
 **Save**. If Windows asks whether Node.js may use the network, allow it for private networks.
+
+**Sign in with GitHub on the phone.** GitHub sends people back to `PUBLIC_WEB_URL`, and on a phone
+`localhost` is the phone itself. For testing on Wi-Fi, set `PUBLIC_WEB_URL=http://<your computer's IP>:5173` in
+`.env`, set your GitHub OAuth app's callback URL to `http://<your computer's IP>:5173/api/auth/github/callback`,
+and open the web app at that address too. The app opens GitHub in an in-app browser; the server sends it back
+with a one-time code (never a session), which only the app that started the sign-in can trade for a session,
+because it also has to send a secret it kept (PKCE). Connecting GitHub for private repositories works the same
+way, with a short-lived one-time link code (`POST /api/auth/github/mobile-link`).
 
 ## Static code analysis
 

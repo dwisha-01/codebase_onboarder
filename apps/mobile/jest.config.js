@@ -13,7 +13,8 @@ module.exports = {
   },
   // pnpm keeps packages under node_modules/.pnpm; React Native ones ship untranspiled code.
   transformIgnorePatterns: [
-    'node_modules/(?!(\\.pnpm/[^/]+/node_modules/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|expo-router|@onboarder/.*))',
+    'node_modules/(?!(\\.pnpm/[^/]+/node_modules/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|expo-router|standard-navigation|@onboarder/.*))',
   ],
   testPathIgnorePatterns: ['/node_modules/'],
+  roots: ['<rootDir>/src'],
 };

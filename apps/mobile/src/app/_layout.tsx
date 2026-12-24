@@ -1,12 +1,20 @@
+// One file per weight, so only these five fonts are bundled (not the whole family).
+import { IBMPlexMono_400Regular } from '@expo-google-fonts/ibm-plex-mono/400Regular';
+import { IBMPlexSans_400Regular } from '@expo-google-fonts/ibm-plex-sans/400Regular';
+import { IBMPlexSans_500Medium } from '@expo-google-fonts/ibm-plex-sans/500Medium';
+import { IBMPlexSans_600SemiBold } from '@expo-google-fonts/ibm-plex-sans/600SemiBold';
+import { IBMPlexSans_700Bold } from '@expo-google-fonts/ibm-plex-sans/700Bold';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { ToastProvider } from '@/components/toast';
 import { shouldRetry } from '@/lib/queries';
 import { isSignedOutError, SessionProvider, useSession } from '@/lib/session';
-import { useTheme } from '@/lib/theme';
+import { FONTS, useTheme } from '@/lib/theme';
 
 /** Set by <SignedOutWatcher>: called when any request comes back "not signed in". */
 let onSignedOut: (() => void) | null = null;
@@ -46,7 +54,7 @@ function ThemedStack() {
         screenOptions={{
           headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.foreground,
-          headerTitleStyle: { fontWeight: '600' },
+          headerTitleStyle: { fontFamily: FONTS.semibold },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.background },
         }}
@@ -55,6 +63,9 @@ function ThemedStack() {
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="sign-in" options={{ title: 'Log in' }} />
         <Stack.Screen name="sign-up" options={{ title: 'Create account' }} />
+        <Stack.Screen name="forgot-password" options={{ title: 'Forgot password' }} />
+        <Stack.Screen name="account" options={{ title: 'Account settings' }} />
+        <Stack.Screen name="auth" options={{ headerShown: false }} />
         <Stack.Screen name="analysis/[id]" options={{ headerShown: false }} />
       </Stack>
     </>
@@ -63,12 +74,23 @@ function ThemedStack() {
 
 export default function RootLayout() {
   const [queryClient] = useState(makeQueryClient);
+  // IBM Plex, as on the web app; the fonts ship inside the app, so this is quick and offline.
+  const [fontsLoaded, fontError] = useFonts({
+    IBMPlexSans_400Regular,
+    IBMPlexSans_500Medium,
+    IBMPlexSans_600SemiBold,
+    IBMPlexSans_700Bold,
+    IBMPlexMono_400Regular,
+  });
+  if (!fontsLoaded && !fontError) return null;
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
-          <SignedOutWatcher />
-          <ThemedStack />
+          <ToastProvider>
+            <SignedOutWatcher />
+            <ThemedStack />
+          </ToastProvider>
         </SessionProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

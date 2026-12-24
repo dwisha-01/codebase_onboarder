@@ -12,7 +12,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { MONO, radius, spacing, TOUCH, type, useTheme, type Colors } from '@/lib/theme';
+import { fontFor, MONO, radius, spacing, TOUCH, type, useTheme, type Colors } from '@/lib/theme';
 
 type Tone = 'default' | 'muted' | 'primary' | 'danger' | 'success' | 'link';
 type Size = keyof typeof type;
@@ -48,8 +48,7 @@ export function Text({
           color: color[tone],
           fontSize: type[size],
           lineHeight: Math.round(type[size] * 1.4),
-          fontWeight: weight,
-          fontFamily: mono ? MONO : undefined,
+          fontFamily: mono ? MONO : fontFor(weight),
         },
         style,
       ]}
@@ -111,7 +110,9 @@ export function Button({
       {...props}
     >
       {loading ? <ActivityIndicator color={look.text} /> : icon}
-      <RNText style={{ color: look.text, fontSize: type.md, fontWeight: '600' }}>{title}</RNText>
+      <RNText style={{ color: look.text, fontSize: type.md, fontFamily: fontFor('600') }}>
+        {title}
+      </RNText>
     </Pressable>
   );
 }
@@ -158,6 +159,7 @@ export function TextField({
             color: colors.foreground,
             backgroundColor: colors.background,
             fontSize: type.md,
+            fontFamily: fontFor('400'),
           },
           props.style,
         ]}
@@ -222,7 +224,9 @@ export function Badge({
         alignSelf: 'flex-start',
       }}
     >
-      <RNText style={{ color: look[1], fontSize: type.xs, fontWeight: '600' } as TextStyle}>
+      <RNText
+        style={{ color: look[1], fontSize: type.xs, fontFamily: fontFor('600') } as TextStyle}
+      >
         {label}
       </RNText>
     </View>
@@ -244,7 +248,11 @@ export function Note({ children }: { children: ReactNode }) {
         paddingVertical: spacing.sm,
       }}
     >
-      <RNText style={{ color: colors.noteForeground, fontSize: type.sm }}>{children}</RNText>
+      <RNText
+        style={{ color: colors.noteForeground, fontSize: type.sm, fontFamily: fontFor('400') }}
+      >
+        {children}
+      </RNText>
     </View>
   );
 }

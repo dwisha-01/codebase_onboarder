@@ -6,6 +6,7 @@ import { useSession } from './session';
 
 export const keys = {
   me: (server: string | null, token: string | null) => ['me', server, token] as const,
+  account: ['account'] as const,
   recent: ['recent'] as const,
   status: (id: string) => ['analysis', id, 'status'] as const,
   overview: (id: string, scope: string) => ['analysis', id, 'overview', scope] as const,
@@ -101,4 +102,43 @@ export function useFileContent(id: string, path: string | null) {
     queryFn: ({ signal }) => api.fileContent({ params: { id }, query: { path: path! }, signal }),
     enabled: !!path,
   });
+}
+
+export function useAccount() {
+  const { api } = useSession();
+  return useQuery({ queryKey: keys.account, queryFn: ({ signal }) => api.account({ signal }) });
+}
+
+/** Account changes refresh the account and the signed-in user. */
+function useAccountMutation<T, R>(fn: (input: T) => Promise<R>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.account });
+      void queryClient.invalidateQueries({ queryKey: ['me'] });
+    },
+  });
+}
+
+export function useRenameAccount() {
+  const { api } = useSession();
+  return useAccountMutation((name: string) => api.updateAccount({ body: { name } }));
+}
+
+export function useChangePassword() {
+  const { api } = useSession();
+  return useAccountMutation((body: { currentPassword: string; newPassword: string }) =>
+    api.changePassword({ body }),
+  );
+}
+
+export function useEndOtherSessions() {
+  const { api } = useSession();
+  return useAccountMutation(() => api.endOtherSessions({}));
+}
+
+export function useDisconnectGithub() {
+  const { api } = useSession();
+  return useAccountMutation(() => api.disconnectGithub({}));
 }

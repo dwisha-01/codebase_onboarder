@@ -18,28 +18,16 @@ type TestResult =
   | { state: 'ok'; health: HealthResponse }
   | { state: 'error'; title: string; message: string };
 
-function AccountCard() {
+function AccountLink() {
   const router = useRouter();
-  const { token, signOut } = useSession();
+  const { token } = useSession();
   const me = useMe();
-  const [busy, setBusy] = useState(false);
   if (!token || !me.data?.user) return null;
   return (
     <Card>
       <Heading level={2}>Account</Heading>
-      <Text>{me.data.user.name}</Text>
-      {me.data.user.email ? <Text tone="muted">{me.data.user.email}</Text> : null}
-      <Button
-        variant="outline"
-        title="Log out"
-        loading={busy}
-        onPress={async () => {
-          setBusy(true);
-          await signOut();
-          setBusy(false);
-          router.replace('/sign-in');
-        }}
-      />
+      <Text tone="muted">Signed in as {me.data.user.name}.</Text>
+      <Button variant="outline" title="Account settings" onPress={() => router.push('/account')} />
     </Card>
   );
 }
@@ -147,7 +135,7 @@ export default function SettingsScreen() {
     <Screen>
       {/* The form starts from the saved values, so it waits until they have been read. */}
       {ready ? <ServerCard /> : <LoadingState />}
-      <AccountCard />
+      <AccountLink />
     </Screen>
   );
 }

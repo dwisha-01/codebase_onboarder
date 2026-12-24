@@ -2,10 +2,10 @@ import { Slot, Stack, useLocalSearchParams, useRouter, useSegments } from 'expo-
 import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/ui';
 import { useOverview } from '@/lib/queries';
-import { ANALYSIS_TABS } from '@/lib/tabs';
+import { TAB_GROUPS, tabsInGroup } from '@/lib/tabs';
 import { radius, spacing, TOUCH, useTheme } from '@/lib/theme';
 
-/** A scrollable row of sections under the header (more fit than in bottom tabs). */
+/** The web app's sections in a scrollable bar under the header, grouped the same way. */
 function TabList({ id, current }: { id: string; current: string | undefined }) {
   const router = useRouter();
   const { colors } = useTheme();
@@ -17,27 +17,47 @@ function TabList({ id, current }: { id: string; current: string | undefined }) {
         accessibilityRole="tablist"
         contentContainerStyle={{ paddingHorizontal: spacing.md, gap: spacing.xs }}
       >
-        {ANALYSIS_TABS.map((tab) => {
-          const selected = tab.id === current;
+        {TAB_GROUPS.map((group) => {
+          const tabs = tabsInGroup(group.id);
+          if (tabs.length === 0) return null;
           return (
-            <Pressable
-              key={tab.id}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              onPress={() => router.replace(`/analysis/${id}/${tab.id}`)}
-              style={{
-                minHeight: TOUCH,
-                paddingHorizontal: spacing.md,
-                justifyContent: 'center',
-                borderBottomWidth: 3,
-                borderBottomColor: selected ? colors.primary : 'transparent',
-                borderRadius: radius.sm,
-              }}
+            <View
+              key={group.id}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
             >
-              <Text weight={selected ? '600' : '500'} tone={selected ? 'default' : 'muted'}>
-                {tab.label}
+              <Text
+                size="xs"
+                tone="muted"
+                style={{ marginLeft: spacing.sm }}
+                accessibilityRole="header"
+              >
+                {group.label}
               </Text>
-            </Pressable>
+              {tabs.map((tab) => {
+                const selected = tab.id === current;
+                return (
+                  <Pressable
+                    key={tab.id}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`${tab.label}, ${group.label}`}
+                    onPress={() => router.replace(`/analysis/${id}/${tab.id}`)}
+                    style={{
+                      minHeight: TOUCH,
+                      paddingHorizontal: spacing.md,
+                      justifyContent: 'center',
+                      borderBottomWidth: 3,
+                      borderBottomColor: selected ? colors.primary : 'transparent',
+                      borderRadius: radius.sm,
+                    }}
+                  >
+                    <Text weight={selected ? '600' : '500'} tone={selected ? 'default' : 'muted'}>
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           );
         })}
       </ScrollView>

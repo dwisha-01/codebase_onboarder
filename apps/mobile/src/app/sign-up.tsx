@@ -1,6 +1,7 @@
 import { SignupRequestSchema } from '@onboarder/shared';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { GithubButton } from '@/components/github-button';
 import { Screen } from '@/components/screen';
 import { Button, Card, Heading, Text, TextField } from '@/components/ui';
 import { describeError } from '@/lib/errors';
@@ -37,6 +38,7 @@ export default function SignUpScreen() {
     <Screen>
       <Card>
         <Heading level={2}>Create an account</Heading>
+        <GithubButton />
         <TextField
           label="Your name"
           value={name}

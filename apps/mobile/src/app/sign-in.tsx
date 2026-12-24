@@ -1,8 +1,8 @@
 import { LoginRequestSchema } from '@onboarder/shared';
 import { Link, useRouter } from 'expo-router';
-import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { GithubButton } from '@/components/github-button';
 import { Screen } from '@/components/screen';
 import { Button, Card, Heading, Text, TextField } from '@/components/ui';
 import { describeError } from '@/lib/errors';
@@ -42,6 +42,7 @@ export default function SignInScreen() {
         <Text size="sm" tone="muted" numberOfLines={1}>
           Server: {serverUrl} · <Link href="/settings">Change</Link>
         </Text>
+        <GithubButton />
         <TextField
           label="Email"
           value={email}
@@ -84,13 +85,9 @@ export default function SignInScreen() {
           <Button
             variant="ghost"
             title="Forgot password?"
-            accessibilityHint="Opens the reset page of the web app in your browser"
-            onPress={() => void Linking.openURL(`${serverUrl}/forgot-password`)}
+            onPress={() => router.push('/forgot-password')}
           />
         </View>
-        <Text size="sm" tone="muted">
-          Sign in with GitHub is only on the web app for now.
-        </Text>
       </Card>
     </Screen>
   );
