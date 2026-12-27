@@ -1,6 +1,6 @@
 /**
  * Optional API key for servers started with API_KEY. Kept in this browser's localStorage
- * (entered on the System page); VITE_API_KEY at build time is the fallback for private builds.
+ * (set by older versions of the app); VITE_API_KEY at build time is the fallback for private builds.
  */
 const STORAGE_KEY = 'onboarder.apiKey';
 const listeners = new Set<() => void>();

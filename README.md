@@ -58,7 +58,8 @@ Everything except Ask works right away. For Ask, download the models once (about
 `DEMO_MODE=true` in `.env` and click **Open the demo** on the home page.
 
 With Docker instead: `docker compose up -d --build`, then open http://localhost:8080 (demo mode is on by default).
-LAN access, tunnels, API keys and deployment: [docs/deployment.md](docs/deployment.md).
+Your Wi-Fi, Docker, and a free always-on HTTPS server (Oracle Cloud + DuckDNS + Caddy):
+[docs/deployment.md](docs/deployment.md).
 
 **Model download behind HTTPS inspection.** If `pnpm models:download` fails with `SELF_SIGNED_CERT_IN_CHAIN`
 (antivirus web protection or a school/office proxy re-signs HTTPS), let Node trust the system certificate store
@@ -467,7 +468,7 @@ packages/shared  zod schemas, the endpoint contract, and the typed client derive
 
 ```
 demo/sample-repo  The bundled demo repository (analyzed locally in DEMO_MODE, never executed)
-docker/           Dockerfiles and the nginx config for the web container
+docker/           Dockerfiles, the nginx config for the web container, the Caddyfile for HTTPS
 docs/             Deployment guide, performance numbers, benchmark output
 ```
 
