@@ -24,6 +24,10 @@ jest.mock('expo-crypto', () => {
       crypto.createHash('sha256').update(text).digest('base64'),
   };
 });
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn(() => Promise.resolve(true)),
+  hideAsync: jest.fn(() => Promise.resolve(true)),
+}));
 jest.mock('expo-web-browser', () => ({ openAuthSessionAsync: jest.fn() }));
 
 // Safe-area insets without a native view (the library ships this mock for tests).

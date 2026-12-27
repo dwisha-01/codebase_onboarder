@@ -328,6 +328,26 @@ with a one-time code (never a session), which only the app that started the sign
 because it also has to send a secret it kept (PKCE). Connecting GitHub for private repositories works the same
 way, with a short-lived one-time link code (`POST /api/auth/github/mobile-link`).
 
+**Build an installable APK.** Expo's build service (EAS) builds the APK in the cloud, so you don't need Android
+Studio. Create a free account at expo.dev, then:
+
+```powershell
+cd apps/mobile
+npx --yes eas-cli@latest login      # type your Expo password in this terminal, never in a chat or file
+pnpm apk                            # the first run asks to create the project; answer yes
+```
+
+The build takes about 10–20 minutes. When it finishes, the terminal prints a link and a QR code: open it on
+the phone, download the `.apk` and install it (Android asks you to allow installs from your browser once). The
+first run adds `extra.eas.projectId` to `app.json`; commit that change. The `apk` profile in `eas.json` makes a
+plain APK for sharing directly (GitHub Releases, a link on your resume), not a Play Store bundle.
+
+The installed app works like Expo Go: enter your server address in Settings. Android normally blocks plain
+`http://` addresses in installed apps (Expo Go allows them), so the app turns that block off
+(`usesCleartextTraffic`, via `expo-build-properties`) to let it reach `http://<your computer's IP>:5173` on
+your Wi-Fi. Use an `https://` address whenever the server is on the internet. Passwords and tokens are still
+sent only to the server you entered, and the session stays in the phone's secure storage.
+
 ## Static code analysis
 
 The `analyzing` stage reads the retained source text (the clone is already deleted) and never executes it.

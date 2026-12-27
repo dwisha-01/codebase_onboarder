@@ -7,6 +7,7 @@ import { IBMPlexSans_700Bold } from '@expo-google-fonts/ibm-plex-sans/700Bold';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
@@ -15,6 +16,9 @@ import { ToastProvider } from '@/components/toast';
 import { shouldRetry } from '@/lib/queries';
 import { isSignedOutError, SessionProvider, useSession } from '@/lib/session';
 import { FONTS, useTheme } from '@/lib/theme';
+
+// Keep the splash screen up until the fonts are ready, so the first screen never flashes unstyled.
+void SplashScreen.preventAutoHideAsync();
 
 /** Set by <SignedOutWatcher>: called when any request comes back "not signed in". */
 let onSignedOut: (() => void) | null = null;
@@ -82,7 +86,11 @@ export default function RootLayout() {
     IBMPlexSans_700Bold,
     IBMPlexMono_400Regular,
   });
-  if (!fontsLoaded && !fontError) return null;
+  const ready = fontsLoaded || Boolean(fontError);
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
+  if (!ready) return null;
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
