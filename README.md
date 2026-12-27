@@ -340,7 +340,9 @@ pnpm apk                            # the first run asks to create the project; 
 The build takes about 10–20 minutes. When it finishes, the terminal prints a link and a QR code: open it on
 the phone, download the `.apk` and install it (Android asks you to allow installs from your browser once). The
 first run adds `extra.eas.projectId` to `app.json`; commit that change. The `apk` profile in `eas.json` makes a
-plain APK for sharing directly (GitHub Releases, a link on your resume), not a Play Store bundle.
+plain APK for sharing directly (GitHub Releases, a link on your resume), not a Play Store bundle. Native packages are pinned to the versions Expo 58 was built against
+(`expo/bundledNativeModules.json`); a test fails if they drift, because Expo Go hides a mismatch that
+breaks the APK build.
 
 The installed app works like Expo Go: enter your server address in Settings. Android normally blocks plain
 `http://` addresses in installed apps (Expo Go allows them), so the app turns that block off
