@@ -1,5 +1,7 @@
 # API image: Node 22 + git (for cloning). Runs the TypeScript sources with tsx, as in development.
 # Build from the repository root:  docker build -f docker/api.Dockerfile -t onboarder-api .
+# Builds on x86-64 and on Arm64 (such as Oracle Cloud's Ampere servers): the native packages ship
+# prebuilt binaries for both, and the compilers below are only a fallback for better-sqlite3.
 
 FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
@@ -7,11 +9,18 @@ RUN corepack enable
 WORKDIR /app
 
 FROM base AS deps
+# Only used if better-sqlite3 has no prebuilt binary for this platform; not in the final image.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
 # Manifests first, so dependency installs are cached until a package.json or the lockfile changes.
+# Every workspace manifest is copied so the lockfile matches; --filter installs only the API's.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/mobile/package.json apps/mobile/
 COPY packages/shared/package.json packages/shared/
+COPY packages/diagrams/package.json packages/diagrams/
 RUN pnpm install --frozen-lockfile --prod --filter "@onboarder/api..."
 
 FROM base AS runtime

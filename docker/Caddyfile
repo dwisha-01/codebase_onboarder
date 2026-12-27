@@ -1,0 +1,12 @@
+# HTTPS in front of the web container (docker compose --profile https). Caddy gets and renews a
+# free Let's Encrypt certificate for DOMAIN on its own; ports 80 and 443 must be open to the
+# internet and DOMAIN must point at this server.
+{$DOMAIN} {
+	# Tell browsers to use HTTPS from now on.
+	header Strict-Transport-Security "max-age=31536000"
+
+	reverse_proxy web:80 {
+		# Stream Ask's answers (Server-Sent Events) as they arrive, never buffered.
+		flush_interval -1
+	}
+}

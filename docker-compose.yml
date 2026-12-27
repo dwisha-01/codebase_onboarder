@@ -1,7 +1,17 @@
-# Codebase Onboarder: API + web.
+# Codebase Onboarder: API + web, with optional HTTPS (Caddy) for a public server.
+#
+# On your computer:
 #   docker compose up --build                     # then open http://localhost:8080
-#   docker compose run --rm api node --import tsx scripts/download-models.ts   # once, for Ask
-# Data (SQLite, retained files) and the model cache live in the "onboarder-data" volume.
+#
+# On a public server (see docs/deployment.md), with DOMAIN, PUBLIC_WEB_URL and
+# COMPOSE_PROFILES=https in .env next to this file:
+#   docker compose up -d --build                  # then open https://<DOMAIN>
+#
+# Once, for Ask:
+#   docker compose run --rm api node --import tsx scripts/download-models.ts
+#
+# Settings come from .env (docker compose reads it automatically); see .env.example.
+# Data (SQLite, retained files, models) lives in the "onboarder-data" volume.
 
 services:
   api:
@@ -11,11 +21,26 @@ services:
     environment:
       # Bundled demo analysis, available without internet or models.
       DEMO_MODE: ${DEMO_MODE:-true}
-      # Set to a long random value to require an x-api-key header on /api (enter it on the System page).
-      API_KEY: ${API_KEY:-}
+      # Where people open the app; GitHub sign-in returns to <this>/api/auth/github/callback.
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost:8080}
       # Only needed when browsers call the API directly from another origin.
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
-      # nginx runs in another container on the compose network: trust private addresses for client IPs.
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # Optional shared key (16+ characters) required as an x-api-key header on /api.
+      API_KEY: ${API_KEY:-}
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-true}
+      # "Sign in with GitHub" (both needed) and the key that encrypts stored GitHub tokens.
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      # Email for password reset links; without SMTP_HOST they are printed in the API log.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      ASK_MODEL: ${ASK_MODEL:-small}
+      # nginx and Caddy run in other containers on the compose network: trust private addresses
+      # for client IPs and the HTTPS scheme.
       TRUST_PROXY: uniquelocal
       RETENTION_DAYS: ${RETENTION_DAYS:-14}
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -38,11 +63,34 @@ services:
       context: .
       dockerfile: docker/web.Dockerfile
     ports:
+      # On a public server set WEB_PORT=127.0.0.1:8080 so only Caddy (HTTPS) is reachable.
       - '${WEB_PORT:-8080}:80'
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
 
+  # HTTPS with an automatic Let's Encrypt certificate. Runs only with the "https" profile
+  # (COMPOSE_PROFILES=https in .env, or docker compose --profile https up).
+  caddy:
+    image: caddy:2.10-alpine
+    profiles: [https]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates; kept so restarts don't request new ones.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+    restart: unless-stopped
+
 volumes:
   onboarder-data:
+  caddy-data:
+  caddy-config:

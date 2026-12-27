@@ -7,13 +7,17 @@ FROM node:22-bookworm-slim AS build
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true
 RUN corepack enable
 WORKDIR /app
+# Every workspace manifest is copied so the lockfile matches; --filter installs only the web app's.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/mobile/package.json apps/mobile/
 COPY packages/shared/package.json packages/shared/
+COPY packages/diagrams/package.json packages/diagrams/
 RUN pnpm install --frozen-lockfile --filter "@onboarder/web..."
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
+COPY packages/diagrams packages/diagrams
 COPY apps/web apps/web
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
