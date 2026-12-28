@@ -1,0 +1,23 @@
+# Keeps the free Render API awake so visitors to the live demo don't wait about a minute for it to
+# start. Runs only when the repository variable DEMO_HEALTH_URL is set
+# (Settings -> Secrets and variables -> Actions -> Variables), e.g.
+# https://codebase-onboarder.vercel.app/healthz. Free for public repositories.
+name: Keep the demo awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: vars.DEMO_HEALTH_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the demo's health check
+        env:
+          URL: ${{ vars.DEMO_HEALTH_URL }}
+        run: curl --fail --silent --show-error --max-time 90 --retry 2 --retry-delay 20 "$URL"

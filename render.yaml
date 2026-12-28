@@ -1,0 +1,40 @@
+# Render Blueprint: the API on Render's free plan, behind the web app on Vercel.
+# Setup steps: docs/deployment.md, section 3.
+#
+# Free-plan limits: 512 MB of memory (the API uses about 250 MB, peaking near 320 MB while
+# analyzing), no persistent disk (accounts and analyses reset when the service restarts or
+# redeploys; the demo analysis comes back on its own), and no room for Ask's local models.
+services:
+  - type: web
+    name: codebase-onboarder-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./docker/api.Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: '3001'
+      # The bundled demo analysis, ready within seconds and without models.
+      - key: DEMO_MODE
+        value: 'true'
+      # One analysis at a time keeps memory within the free plan.
+      - key: MAX_CONCURRENT_JOBS
+        value: '1'
+      # Visitor -> Vercel -> Render's load balancer -> API: trust those two hops so rate limits
+      # see the visitor's IP.
+      - key: TRUST_PROXY
+        value: '2'
+      # Your Vercel address, e.g. https://codebase-onboarder.vercel.app. Used for GitHub sign-in
+      # and password-reset links. Render asks for it when you create the Blueprint.
+      - key: PUBLIC_WEB_URL
+        sync: false
+      # Encrypts stored GitHub tokens; Render generates a random value.
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      # Optional "Sign in with GitHub": set both in the Render dashboard (Environment).
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
