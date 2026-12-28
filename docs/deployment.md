@@ -1,11 +1,14 @@
 # Deploying Codebase Onboarder
 
-Three ways to run it for other devices, from simplest to always-on:
+Four ways to run it for other devices, from simplest to most complete:
 
 1. [On your Wi-Fi](#1-on-your-wi-fi): phones and laptops on the same network.
 2. [With Docker](#2-docker-on-any-machine): both services in containers on one machine.
-3. [On a free Oracle Cloud server](#3-a-free-always-on-server-oracle-cloud): a public `https://`
-   address that works from anywhere, including the Android app.
+3. [A free public demo on Vercel + Render](#3-a-free-public-demo-vercel--render): a public
+   `https://` link for a resume or portfolio. No server to manage and no card needed, with free-plan
+   limits.
+4. [On a free Oracle Cloud server](#4-a-free-always-on-server-oracle-cloud): the full app, Ask
+   included, always on (Oracle asks for a card to verify you).
 
 Whichever you pick, the analyzed code is never executed: repositories are shallow-cloned and read
 as text.
@@ -67,7 +70,88 @@ docker compose up -d --build
 
 The images build on x86-64 and on Arm64 (such as Oracle Cloud's Ampere servers).
 
-## 3. A free always-on server (Oracle Cloud)
+## 3. A free public demo (Vercel + Render)
+
+The web app runs on **Vercel** and the API on **Render**, both on free plans. Vercel serves the pages
+and forwards `/api/*` to Render (`apps/web/vercel.json`), so the browser sees a single site and the
+login cookie works as usual. Render builds the API from `docker/api.Dockerfile` (`render.yaml`).
+
+What visitors get: the demo analysis, analyzing public repositories, and every tab except Ask.
+Limits of the free plans:
+
+- **No Ask.** Render's free plan has 512 MB of memory; the API uses about 250 MB (peaking near
+  320 MB while analyzing), but Ask's models need about 1 GB more.
+- **Data resets** when Render restarts or redeploys the service, because the free plan has no disk:
+  accounts, analyses and GitHub connections are lost, and the demo analysis comes back on its own.
+  Fine for a demo; don't rely on it for anything you want to keep.
+- **Sleeping.** Render stops free services after 15 minutes without visitors, and waking up takes
+  about a minute. The `Keep the demo awake` workflow (3.4) pings it every 10 minutes to prevent this.
+- Render sometimes asks for a card to verify new accounts. If it does and you don't have one, this
+  option is blocked.
+
+### 3.1 Deploy the API on Render
+
+1. Sign up at **render.com** with your GitHub account.
+2. **New → Blueprint**, then pick the `codebase_onboarder` repository. Render reads `render.yaml`
+   and shows one service, **codebase-onboarder-api** (free plan).
+3. It asks for `PUBLIC_WEB_URL`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Leave all three
+   empty for now (you'll set `PUBLIC_WEB_URL` in 3.3), then click **Apply**.
+4. The first build takes about 5–10 minutes. When the service shows **Live**, note its address at
+   the top, for example `https://codebase-onboarder-api.onrender.com`. Opening
+   `<that address>/healthz` should show `{"status":"ok",...}`.
+
+If Render gave a different address (the name was taken, so it added letters), put it in
+`apps/web/vercel.json` in place of `codebase-onboarder-api.onrender.com` (two places), and change
+`name:` in `render.yaml` to match. A test checks the two agree. Commit and push.
+
+### 3.2 Deploy the web app on Vercel
+
+1. Sign up at **vercel.com** with your GitHub account (the free Hobby plan).
+2. **Add New → Project**, then import `codebase_onboarder`.
+3. Set **Root Directory** to `apps/web`. Vercel then reads `apps/web/vercel.json`: Vite, the
+   install and build commands, and the `/api` forwarding. Leave the other settings as they are.
+4. Under **Environment Variables**, add `ENABLE_EXPERIMENTAL_COREPACK` = `1`, so Vercel uses the
+   pnpm version in `package.json`.
+5. Click **Deploy**. After a minute or two you get an address like
+   `https://codebase-onboarder.vercel.app`. That's your live demo link.
+
+### 3.3 Connect the two
+
+In Render, open the service → **Environment**, and set `PUBLIC_WEB_URL` to your Vercel address
+(for example `https://codebase-onboarder.vercel.app`, no slash at the end). Save; Render redeploys.
+
+Now open the Vercel address, create an account and open the demo. The first request after Render
+has been asleep can take about a minute.
+
+### 3.4 Keep it awake (optional, recommended)
+
+On GitHub, open your repository → **Settings → Secrets and variables → Actions → Variables** →
+**New repository variable**:
+
+- Name: `DEMO_HEALTH_URL`
+- Value: your Vercel address with `/healthz`, e.g. `https://codebase-onboarder.vercel.app/healthz`
+
+The `Keep the demo awake` workflow (`.github/workflows/keep-awake.yml`) then pings it every
+10 minutes. It's free for public repositories, and Render's 750 free hours a month cover one
+service running all month. GitHub pauses scheduled workflows in repositories with no activity for
+60 days; pushing a commit or re-enabling the workflow in the **Actions** tab restarts it.
+
+### 3.5 Optional: GitHub sign-in
+
+1. Create a separate OAuth app at https://github.com/settings/developers, with **Homepage URL**
+   = your Vercel address and **Authorization callback URL** =
+   `<your Vercel address>/api/auth/github/callback`.
+2. Paste its client ID and a new client secret into the service's **Environment** in Render
+   (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`).
+
+Enter the secret only there; never in a chat or a commit. Remember that connections reset along with
+everything else when the service restarts.
+
+### 3.6 Updating
+
+Push to `main`: Vercel and Render both redeploy automatically. Each Render deploy resets the data.
+
+## 4. A free always-on server (Oracle Cloud)
 
 Oracle Cloud's Always Free tier includes an Arm server with enough memory for the whole app,
 including Ask's local models. You end up with:
@@ -81,7 +165,7 @@ resources aren't charged. And free Arm servers are sometimes "out of capacity" i
 creating one fails, try another availability domain or try again later. Free tiers change, so check
 Oracle's current Always Free page.
 
-### 3.1 Create the server
+### 4.1 Create the server
 
 1. Sign up at **cloud.oracle.com**. Pick your **home region** carefully; it can't be changed later.
    In India, Mumbai or Hyderabad.
@@ -95,7 +179,7 @@ Oracle's current Always Free page.
      login to the server: keep it safe and never share it or commit it.
 3. Click **Create**. When it shows **Running**, copy its **Public IP address**.
 
-### 3.2 Open ports 80 and 443
+### 4.2 Open ports 80 and 443
 
 Caddy needs them to get the HTTPS certificate and serve the site.
 
@@ -104,9 +188,9 @@ Caddy needs them to get the HTTPS certificate and serve the site.
 2. **Add Ingress Rules**: source CIDR `0.0.0.0/0`, IP protocol **TCP**, destination port range
    `80,443`. Save.
 
-You'll also open them in the server's own firewall in step 3.4.
+You'll also open them in the server's own firewall in step 4.4.
 
-### 3.3 Get a free address (DuckDNS)
+### 4.3 Get a free address (DuckDNS)
 
 1. Sign in at **duckdns.org** (with GitHub or Google).
 2. Add a subdomain, for example `dwisha-onboarder`, and set **current ip** to the server's public
@@ -114,13 +198,13 @@ You'll also open them in the server's own firewall in step 3.4.
 3. Your address is `https://dwisha-onboarder.duckdns.org`. The DuckDNS token on that page is a
    password: don't share it.
 
-### 3.4 Connect and install Docker
+### 4.4 Connect and install Docker
 
 From PowerShell on your computer (Windows 10 and 11 include `ssh`). First, make the key file
 readable only by you, which ssh requires:
 
 ```powershell
-$key = "$HOME\Downloads\ssh-key-2026-12-28.key"   # the file you saved in 3.1
+$key = "$HOME\Downloads\ssh-key-2026-12-28.key"   # the file you saved in 4.1
 icacls $key /inheritance:r
 icacls $key /grant:r "$($env:USERNAME):(R)"
 ssh -i $key ubuntu@<public IP>
@@ -142,7 +226,7 @@ exit
 
 Connect again with the same `ssh` command so the Docker permission applies.
 
-### 3.5 Configure and start the app
+### 4.5 Configure and start the app
 
 ```bash
 git clone https://github.com/dwisha-01/codebase_onboarder.git
@@ -189,9 +273,9 @@ docker compose restart api
 
 Open `https://dwisha-onboarder.duckdns.org`. The first visit may take a minute while Caddy gets the
 certificate. If it doesn't load, check `docker compose logs caddy`: the usual causes are the
-DuckDNS IP not matching the server, or ports 80/443 not open (3.2 and 3.4).
+DuckDNS IP not matching the server, or ports 80/443 not open (4.2 and 4.4).
 
-### 3.6 Optional: GitHub sign-in and email
+### 4.6 Optional: GitHub sign-in and email
 
 **GitHub sign-in.** Create a second OAuth app for the public site, so your local one keeps working:
 
@@ -212,12 +296,12 @@ Type the secret only into `.env` on the server; never paste it into a chat or co
 **Password-reset email.** Set `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` the same way
 (see `.env.example`). Without them, reset links appear in `docker compose logs api`.
 
-### 3.7 Use it from the Android app
+### 4.7 Use it from the Android app
 
 In the app's **Settings**, enter `https://dwisha-onboarder.duckdns.org`, tap **Test connection**,
 then **Save**. It now works on any network, mobile data included.
 
-### 3.8 Updating and looking after it
+### 4.8 Updating and looking after it
 
 ```bash
 cd ~/codebase_onboarder
@@ -251,6 +335,7 @@ If you put the app behind something other than the bundled Caddy and nginx, such
 | Direct (no proxy)                           | `false`                                     |
 | nginx or a tunnel agent on the same machine | `loopback` (default)                        |
 | Docker compose (nginx and Caddy containers) | `uniquelocal` (set in `docker-compose.yml`) |
+| Vercel in front of Render (section 3)       | `2` (set in `render.yaml`)                  |
 | A hosting platform with N proxy hops        | the number of hops, e.g. `1`                |
 
 ## Limits
