@@ -96,13 +96,15 @@ Limits of the free plans:
    and shows one service, **codebase-onboarder-api** (free plan).
 3. It asks for `PUBLIC_WEB_URL`, `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. Leave all three
    empty for now (you'll set `PUBLIC_WEB_URL` in 3.3), then click **Apply**.
-4. The first build takes about 5–10 minutes. When the service shows **Live**, note its address at
-   the top, for example `https://codebase-onboarder-api.onrender.com`. Opening
-   `<that address>/healthz` should show `{"status":"ok",...}`.
+4. The first build takes about 5–10 minutes. When the service shows **Live**, copy its address at
+   the top. Render adds a short suffix to the name, for example
+   `https://codebase-onboarder-api-464g.onrender.com`. Opening `<that address>/healthz` should show
+   `{"status":"ok",...}`.
+5. Put that exact address in `apps/web/vercel.json` (two places), then commit and push.
 
-If Render gave a different address (the name was taken, so it added letters), put it in
-`apps/web/vercel.json` in place of `codebase-onboarder-api.onrender.com` (two places), and change
-`name:` in `render.yaml` to match. A test checks the two agree. Commit and push.
+Use the address Render shows you, never the bare `codebase-onboarder-api.onrender.com`: that name
+can belong to someone else's service, and Vercel would then send your visitors' passwords there. A
+test checks that the address in `vercel.json` is this service's name plus Render's suffix.
 
 ### 3.2 Deploy the web app on Vercel
 

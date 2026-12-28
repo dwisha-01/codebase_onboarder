@@ -12,13 +12,14 @@ const renderYaml = readFileSync(path.join(repoRoot, 'render.yaml'), 'utf8');
 const renderService = /^\s+name:\s*(\S+)\s*$/m.exec(renderYaml)?.[1];
 
 describe('Vercel + Render deployment config', () => {
+  // Render adds a suffix when a service name is taken (codebase-onboarder-api-464g). The address
+  // must still be this service's, never the bare name, which can belong to someone else.
   it('forwards the API and health check to the Render service named in render.yaml', () => {
-    const origin = `https://${renderService}.onrender.com`;
+    const api = vercel.rewrites.find((rule) => rule.source === '/api/:path*');
+    const origin = api?.destination.replace(/\/api\/:path\*$/, '');
     expect(renderService).toBeTruthy();
-    expect(vercel.rewrites).toContainEqual({
-      source: '/api/:path*',
-      destination: `${origin}/api/:path*`,
-    });
+    expect(origin).toMatch(new RegExp(`^https://${renderService}-[a-z0-9]{4}\\.onrender\\.com$`));
+    expect(api?.destination).toBe(`${origin}/api/:path*`);
     expect(vercel.rewrites).toContainEqual({
       source: '/healthz',
       destination: `${origin}/healthz`,
